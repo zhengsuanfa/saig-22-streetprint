@@ -1,0 +1,53 @@
+[
+  {
+    "id": "postcard",
+    "label": "明信片",
+    "widthMm": 148,
+    "heightMm": 100,
+    "bleedMm": 3,
+    "safeInsetMm": 5,
+    "dpi": 300,
+    "bleedSizeMm": [
+      154,
+      106
+    ],
+    "bleedRasterPx": [
+      1819,
+      1252
+    ]
+  },
+  {
+    "id": "tote-print",
+    "label": "帆布袋印花区",
+    "widthMm": 200,
+    "heightMm": 240,
+    "bleedMm": 3,
+    "safeInsetMm": 5,
+    "dpi": 300,
+    "bleedSizeMm": [
+      206,
+      246
+    ],
+    "bleedRasterPx": [
+      2434,
+      2906
+    ]
+  },
+  {
+    "id": "magnet",
+    "label": "冰箱贴",
+    "widthMm": 60,
+    "heightMm": 60,
+    "bleedMm": 3,
+    "safeInsetMm": 5,
+    "dpi": 300,
+    "bleedSizeMm": [
+      66,
+      66
+    ],
+    "bleedRasterPx": [
+      780,
+      780
+    ]
+  }
+]

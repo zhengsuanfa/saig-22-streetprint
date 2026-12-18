@@ -1,0 +1,24 @@
+[
+  {
+    "theme": "巴公房子",
+    "motifs": [
+      "红砖",
+      "阳台",
+      "梧桐"
+    ],
+    "preserveArchitecture": true
+  },
+  {
+    "theme": "黎黄陂路",
+    "motifs": [
+      "树影",
+      "街角",
+      "石板路"
+    ],
+    "preserveArchitecture": true
+  },
+  {
+    "theme": "  ",
+    "expected": "拒绝空主题"
+  }
+]
