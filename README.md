@@ -2,7 +2,7 @@
 
 **SAIG #22　/　T04 文化创意与内容**　·　江岸区墨以文化
 
-[打开公开评委页](https://zhengsuanfa.github.io/saig-22-streetprint/)　·　[题目及评分](BRIEF.md)　·　[下载实测材料](docs/kit.zip)　·　[Figma 画布](https://www.figma.com/design/o9pyJblk2NvUkRUOFDsgUY/数命科技?node-id=103-3)　·　[播放原型](https://www.figma.com/proto/o9pyJblk2NvUkRUOFDsgUY/数命科技?page-id=103%3A3&node-id=105-2&starting-point-node-id=105%3A2&scaling=scale-down)
+[仓库内评委手册](https://github.com/zhengsuanfa/saig-22-streetprint/blob/main/JUDGE.md)　·　[题目及评分](BRIEF.md)　·　[下载实测材料](https://raw.githubusercontent.com/zhengsuanfa/saig-22-streetprint/main/docs/kit.zip)　·　[Figma 画布](https://www.figma.com/design/o9pyJblk2NvUkRUOFDsgUY/数命科技?node-id=103-3)　·　[播放原型](https://www.figma.com/proto/o9pyJblk2NvUkRUOFDsgUY/数命科技?page-id=103%3A3&node-id=105-2&starting-point-node-id=105%3A2&scaling=scale-down)
 
 从同一个街角出发，比较三种图案，核对明信片、帆布袋印花区和冰箱贴的裁切、出血与来源记录。
 
@@ -10,7 +10,7 @@
 
 ## 评委使用
 
-1. 打开上方评委页，按 01–05 讲解，原型不可用时直接在页面切换图片。
+1. 下载仓库、解压并打开 docs/index.html，或阅读上方评委手册，按 01–05 讲解，原型不可用时直接在页面切换图片。
 2. 下载材料，用独立运行的待测产品现场操作。展开预期核对，记录通过、未通过或未测，导出本地 JSON。
 3. 以下是本次演示采用的示例印刷规格，不是通用厂规。校验 PDF 只检查尺寸，打印时请选择实际大小，黑线为裁切、绿色虚线为安全区。
 

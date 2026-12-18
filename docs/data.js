@@ -4,7 +4,7 @@ window.REVIEW={
  "slug": "saig-22-streetprint",
  "brand": "街印",
  "gh": "https://github.com/zhengsuanfa/saig-22-streetprint",
- "site": "https://zhengsuanfa.github.io/saig-22-streetprint/",
+ "site": "https://github.com/zhengsuanfa/saig-22-streetprint/blob/main/JUDGE.md",
  "page": "103:3",
  "start": "105:2",
  "fig": "https://www.figma.com/design/o9pyJblk2NvUkRUOFDsgUY/数命科技?node-id=103-3",
