@@ -102,9 +102,9 @@ _GENERIC = re.compile(r"(Bearer\s+)\S+|(sk-[A-Za-z0-9]{3})[A-Za-z0-9_\-]{8,}|([?
 def scrub(text: Any) -> str:
     """Remove the configured key literal and anything key/signature-shaped. Used for every log line and error detail."""
     s = str(text)
-    key = settings.saig_api_key
-    if key and len(key) >= 8:
-        s = s.replace(key, "***")
+    for key in (settings.saig_api_key, settings.volc_api_key):  # the Ark fallback key is scrubbed the same way
+        if key and len(key) >= 8:
+            s = s.replace(key, "***")
     return _GENERIC.sub(lambda m: (m.group(1) or m.group(2) or m.group(3)) + "***", s)
 
 

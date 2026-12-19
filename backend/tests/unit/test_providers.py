@@ -24,6 +24,8 @@ FAKE_KEY = "sk-test-not-a-real-key-123456"
 def _port() -> int:
     for port in range(7229, 7219, -1):
         with socket.socket() as s:
+            # same option HTTPServer binds with: a port left in TIME_WAIT by an earlier fake gateway is free to reuse
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 s.bind(("127.0.0.1", port))
                 return port

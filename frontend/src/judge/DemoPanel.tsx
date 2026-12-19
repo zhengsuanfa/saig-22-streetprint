@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, downloadFile, errText, type StoredSession } from '../api/client'
 import type { Design, ExportRec, Preflight } from '../api/types'
 import { toast } from '../ui/toast'
+import { providerName } from '../ui/provider'
 import { fmtTime, judgeApi, productLink, type DemoInfo, type Overview, type SampleSet } from './judgeApi'
 
 export type DemoState = 'none' | 'checking' | 'judge' | 'designer' | 'expired' | 'offline'
@@ -102,7 +103,7 @@ export default function DemoPanel({ overview, demoState, demo, sess, projectId, 
                   <figure key={d.slot} className="jp-thumb sample">
                     {d.thumb ? <img src={d.thumb.url} alt={`样本 ${d.slot} ${d.name}`} /> : <div className="ph" />}
                     <span className="jp-stamp">样本</span>
-                    <figcaption><b>{d.slot} · {d.name}</b><small>{d.label}</small><small>seed {d.seed ?? '—'} · {d.provider === 'procedural' ? '本地程序化（非 AI）' : d.provider}</small></figcaption>
+                    <figcaption><b>{d.slot} · {d.name}</b><small>{d.label}</small><small>seed {d.seed ?? '—'} · {providerName(d.provider)}</small></figcaption>
                   </figure>
                 ))}
               </div>
@@ -170,7 +171,7 @@ function DemoProject({ projectId, epoch, tick }: { projectId: string | null; epo
                   <span className={`jp-stamp ${isNew ? 'new' : ''}`}>{isNew ? '本次新生成' : '样本副本'}</span>
                   <figcaption>
                     <b>{d.slot} · {d.name}{d.locked ? ' · 已锁定' : ''}</b>
-                    <small>v{v?.number ?? '—'} · {v?.provider === 'procedural' ? '本地程序化（非 AI）' : v?.provider}{v?.aiGenerated ? ' · AI 生成已标识' : ''}</small>
+                    <small>v{v?.number ?? '—'} · {providerName(v?.provider)}{v?.aiGenerated ? ' · AI 生成已标识' : ''}</small>
                     <small>{fmtTime(v?.generatedAt)} · seed {v?.seed ?? '—'}</small>
                   </figcaption>
                 </figure>

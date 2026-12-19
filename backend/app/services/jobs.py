@@ -21,11 +21,12 @@ ACTIVE = ("queued", "running")
 class RetryableError(Exception):
     """Upstream timeout / 429 / 5xx: the job will be retried with backoff."""
 
-    def __init__(self, code: str, message: str, simulated: bool = False):
+    def __init__(self, code: str, message: str, simulated: bool = False, delay_s: Optional[float] = None):
         super().__init__(message)
         self.code = code
         self.message = message
         self.simulated = simulated
+        self.delay_s = delay_s  # minimum wait before the next attempt (e.g. upstream rate limit / Retry-After)
 
 
 class FatalError(Exception):
@@ -198,7 +199,7 @@ def backoff_seconds(attempt: int) -> float:
 def retry_or_fail(db: Session, job: Job, err: RetryableError) -> None:
     job.error = {"code": err.code, "message": err.message, "simulated": err.simulated, "attempt": job.attempts}
     if job.attempts < job.max_attempts:
-        delay = backoff_seconds(job.attempts)
+        delay = max(backoff_seconds(job.attempts), float(getattr(err, "delay_s", None) or 0))
         job.status = "queued"
         job.next_run_at = now() + timedelta(seconds=delay)
         job.lease_until = None

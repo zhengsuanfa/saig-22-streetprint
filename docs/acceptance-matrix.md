@@ -49,7 +49,8 @@
 | 换主题不沿用旧主题元素；风格模板不含固定题材 | U `test_style_prompts_carry_no_fixed_subject_motifs`；A `test_brief_uses_draft_theme_and_judge_switch`；E E2E-09 |
 | 非法输入 | A `test_create_project_rejects_bad_input` `test_provider_validation` `test_review_input_validation` `test_spec_non_numeric_is_validation_error`；E E2E-03 |
 | 未授权 / 无权限 / 归属 404 | A `test_requires_token` `test_designer_cannot_use_judge_endpoints` `test_other_owner_gets_404_everywhere`；E E2E-03 |
-| 限流 429 + Retry-After | A `test_rate_limit_429_with_retry_after` `test_generation_rate_limit` |
+| 限流 429 + Retry-After | A `test_rate_limit_429_with_retry_after` `test_generation_rate_limit`；U `test_retry_honours_a_minimum_delay`（429 后任务至少等 10 秒） |
+| SAIG 出图失败改用火山方舟：只改用一次、版本与来源表写明火山方舟与原因、不发 seed、不做 SAIG 视觉自检；SAIG 400 不改用；两边都失败写明两处原因；测试环境不真实调用；两把 key 与账号号码不外泄 | A `test_volc_fallback.py`（6 项）；本机真实调用 1 次（2026-12-19，`doubao-seedream-4-0-20260415`，2048×2048）——人工 |
 | 幂等 / 重复提交 / 并发 | A `test_duplicate_generation_idempotency_cancel_retry` `test_export_duplicate_and_idempotency`；I `test_concurrent_duplicate_generation_only_one_accepted` `test_concurrent_same_idempotency_key_single_job` `test_concurrent_placement_patch_optimistic_lock` |
 | 上游超时 → 退避重试 / 持续失败 → 手动重试 / 取消 | U `test_retry_then_fail_after_max_attempts` `test_cancel_running_job_is_cooperative`；I `test_upstream_timeout_once_then_success` `test_upstream_timeout_always_fails_then_manual_retry`；V `test_upstream_timeout_then_successful_retry`；E E2E-03 |
 | worker 被杀 → 租约恢复且只计一次 | I `test_sigkill_mid_generation_recovers_exactly_once` `test_sigkill_mid_export_recovers_exactly_once` |

@@ -20,6 +20,14 @@ from .sources import next_code
 from .storage import abs_path, save_bytes
 
 AI_LABEL_TEXT = "AI 生成"
+PROVIDER_LABEL = {"volc": "火山方舟，SAIG 不可用时自动改用"}  # others keep their id (saig / procedural / test-stub)
+
+
+def _service_label(provider: str, gateway: bool = False) -> str:
+    """Who drew the AI image, for source records: never say SAIG when the Ark fallback drew it."""
+    if provider == "saig":
+        return "SAIG 图像网关" if gateway else "SAIG"
+    return PROVIDER_LABEL.get(provider, provider)
 
 
 def ensure_specs(db: Session, project: Project) -> List[ProductSpec]:
@@ -250,9 +258,10 @@ def _store_result(db: Session, project: Project, design: Design, v: DesignVersio
         raw_src = Source(
             id=new_id("src"), owner_id=project.owner_id, project_id=project.id, code="", kind="ai_generated",
             title=f"{design.slot} {design.name} v{v.number} AI 原图（{raw_info['px'][0]}×{raw_info['px'][1]}，未放大）",
-            author_or_tool=f"{res.model_version}（SAIG 图像网关）",
+            author_or_tool=f"{res.model_version}（{_service_label(res.provider, gateway=True)}）",
             license="AI 生成内容，题面允许；印面与来源表均标注「AI 生成」；不作为史料",
-            evidence=f"任务 {job.id}｜SAIG 请求 {raw_info['saigRequestId']}｜上游请求 {raw_info['upstreamRequestId']}｜seed {res.seed}｜{res.prompt_summary[:120]}",
+            evidence=(f"任务 {job.id}｜{'SAIG' if res.provider == 'saig' else '本服务'}请求 {raw_info['saigRequestId']}｜上游请求 {raw_info['upstreamRequestId']}｜seed {res.seed if res.seed is not None else '未发送'}"
+                      + (f"｜SAIG {ai_meta['fallback']['reason']}，自动改用火山方舟" if ai_meta.get("fallback") else "") + f"｜{res.prompt_summary[:120]}"),
             evidence_path=f"sources/{design.slot}_v{v.number}_ai_raw_{raw_file.sha256[:12]}.png", file_id=raw_file.id, sha256=raw_file.sha256,
             acquired_at=now(), usage_scope="本项目文创打样（明信片/帆布袋/冰箱贴）", purpose="artwork",
             ai_label=AI_LABEL_TEXT, ai_label_position="印面右下角安全区内，距裁切线 5 mm（按产品规格计算）",
@@ -263,9 +272,9 @@ def _store_result(db: Session, project: Project, design: Design, v: DesignVersio
     src = Source(
         id=new_id("src"), owner_id=project.owner_id, project_id=project.id, code=next_code(db, project.id, kind), kind=kind,
         title=f"{design.slot} {design.name} v{v.number} 母图",
-        author_or_tool=(f"{res.model_version}（{res.provider}）"),
+        author_or_tool=(f"{res.model_version}（{PROVIDER_LABEL.get(res.provider, res.provider)}）"),
         license=("AI 生成内容，题面允许；已加 AI 标识" if res.ai_generated else "自有：本项目代码绘制，非 AI，非第三方素材"),
-        evidence=f"任务 {job.id}｜请求 {res.request_id}｜seed {res.seed}｜{res.prompt_summary[:120]}",
+        evidence=f"任务 {job.id}｜请求 {res.request_id}｜seed {res.seed if res.seed is not None else '未发送'}｜{res.prompt_summary[:120]}",
         evidence_path=rel_path, file_id=master.id, sha256=master.sha256, acquired_at=v.generated_at,
         usage_scope="本项目文创打样（明信片/帆布袋/冰箱贴）", purpose="artwork",
         ai_label=AI_LABEL_TEXT if res.ai_generated else "", ai_label_position=("印面右下角安全区内，距裁切线 5 mm（按产品规格计算）" if res.ai_generated else ""),
@@ -277,7 +286,7 @@ def _store_result(db: Session, project: Project, design: Design, v: DesignVersio
     if raw_src is not None:
         raw_src.code = next_code(db, project.id, "ai_generated")  # after the master's code, so codes never collide
         recipe = ai_meta.get("compose", {})
-        src.author_or_tool = f"{res.model_version}（SAIG）+ {recipe.get('composer', '')}（本项目代码合成）"
+        src.author_or_tool = f"{res.model_version}（{_service_label(res.provider)}）+ {recipe.get('composer', '')}（本项目代码合成）"
         src.evidence = f"由 {raw_src.code} 合成：{recipe.get('layout', '')}，AI 像素 1:1 或缩小、未放大｜" + src.evidence
         src.title = f"{design.slot} {design.name} v{v.number} 印刷母图（AI 原图 + 代码合成）"
         db.add(raw_src)

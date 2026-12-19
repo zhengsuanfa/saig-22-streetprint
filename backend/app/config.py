@@ -36,10 +36,10 @@ class Settings:
     host: str
     port: int
     data_dir: Path
-    admin_token: str
+    admin_token: str = field(repr=False)  # secrets never appear in a repr / traceback
     cors_origins: List[str]
     saig_base_url: str
-    saig_api_key: str
+    saig_api_key: str = field(repr=False)
     saig_image_model: str
     saig_image_size: str
     saig_timeout_s: float
@@ -51,6 +51,10 @@ class Settings:
     saig_max_retries: int = 2
     saig_rate_per_min: int = 20
     saig_vision_check: bool = True
+    # 火山方舟（Volcano Engine Ark）：SAIG 限流 / 无额度 / 不可用时的图像生成备用；只有 key 存在才算已配置
+    volc_api_key: str = field(default="", repr=False)
+    volc_base_url: str = "https://ark.cn-beijing.volces.com/api/v3"
+    volc_image_model: str = "doubao-seedream-4-0-20260415"
     master_px: int = 3600
     extra: Dict[str, str] = field(default_factory=dict)
 
@@ -117,6 +121,9 @@ def load_settings() -> Settings:
         saig_max_retries=min(4, max(0, int(get("SAIG_MAX_RETRIES", "2") or 2))),
         saig_rate_per_min=max(1, int(get("SAIG_RATE_PER_MIN", "20") or 20)),
         saig_vision_check=(get("SAIG_VISION_CHECK", "1") or "1") == "1",
+        volc_api_key=get("VOLC_ARK_API_KEY", ""),
+        volc_base_url=(get("VOLC_ARK_BASE_URL", "") or "https://ark.cn-beijing.volces.com/api/v3").rstrip("/"),
+        volc_image_model=get("VOLC_ARK_IMAGE_MODEL", "") or "doubao-seedream-4-0-20260415",
         master_px=int(get("STREETPRINT_MASTER_PX", "3600")),
     )
     for d in (s.data_dir, s.files_dir, s.tmp_dir):

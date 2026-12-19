@@ -17,7 +17,7 @@ BACKEND = REPO_ROOT / "backend"
 os.environ["STREETPRINT_ENV"] = "test"
 os.environ["STREETPRINT_IGNORE_DOTENV"] = "1"
 # a configured AI gateway must never leak into the test env from the developer's shell
-for _k in ("SAIG_BASE_URL", "SAIG_API_KEY", "STREETPRINT_ADMIN_TOKEN", "STREETPRINT_ALLOW_JUDGE_AI"):
+for _k in ("SAIG_BASE_URL", "SAIG_API_KEY", "VOLC_ARK_API_KEY", "STREETPRINT_ADMIN_TOKEN", "STREETPRINT_ALLOW_JUDGE_AI"):
     os.environ.pop(_k, None)
 if not os.environ.get("STREETPRINT_DATA_DIR"):
     os.environ["STREETPRINT_DATA_DIR"] = str(REPO_ROOT / "var" / "test-pytest" / f"run-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}")

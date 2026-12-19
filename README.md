@@ -28,7 +28,7 @@ SAIG 黑客松 · 赛题 #22（发单方：江岸区墨以文化；验收导师�
 - 生产就绪检查：真实建筑未经人工原貌复核时，正式导出返回 409 拒绝，只能导出校样包。
 - AI 提示词可见可改：选 SAIG 时，创作页按 A/B/C 显示服务端实际发送的提示词，可直接修改；改过的方案按你的文字生成，单套重试沿用，并写进版本记录。原貌与“画面无文字、无水印”两条约束由服务端固定附加，不能删除。换主题时，若元素仍属于旧主题，页面会提示，并在确认前阻止生成。
 - 打样包含 9 件 PDF、校样、样机图、素材来源表、规格清单和 SHA-256 校验文件，独立 shasum 核对通过。
-- 自动化回归 267 项（后端 248、浏览器 E2E 18、静态 1）；另有 SAIG 真实联调 7 项；三品类 3D 样机预览按需加载，WebGL 不可用时静态降级。
+- 自动化回归 274 项（后端 255、浏览器 E2E 18、静态 1）；另有 SAIG 真实联调 7 项；三品类 3D 样机预览按需加载，WebGL 不可用时静态降级。
 
 ## 快速开始
 
@@ -82,6 +82,7 @@ scripts/sp status   # 查看 dev / test 两套环境的 /ready
 | `SAIG_TIMEOUT_S` / `SAIG_IMAGE_TIMEOUT_S` | 文本 / 图像超时（秒） |
 | `SAIG_MAX_CONCURRENCY` / `SAIG_RATE_PER_MIN` / `SAIG_MAX_RETRIES` | 并发上限、每分钟调用上限、文本重试上限 |
 | `SAIG_VISION_CHECK` | 生成后是否做视觉自检（1/0，只作辅助提示） |
+| `VOLC_ARK_API_KEY` / `VOLC_ARK_BASE_URL` / `VOLC_ARK_IMAGE_MODEL` | 火山方舟图像备用：SAIG 出图失败（限流、无额度、凭据或上游故障、超时、连不上）时自动改用。key 留空 = 不启用；地址默认北京区 `ark.cn-beijing.volces.com/api/v3`，模型默认 `doubao-seedream-4-0-20260415`（须是账号已开通的模型） |
 | `STREETPRINT_ALLOW_JUDGE_AI` | 评委演示会话是否允许调用收费 AI（SAIG 图像生成与「AI 拆解元素建议」），默认 0；改后需重启后端 |
 | `DOUBAO_TTS_API_KEY` / `DOUBAO_TTS_MODEL` / `DOUBAO_TTS_VOICE` / `DOUBAO_TTS_SPEED` | 只在本机录制评委演示视频时用于旁白，由 `scripts/video/tts.py` 读取，产品和后端不读。为空时改用 macOS 本机语音 |
 
@@ -125,7 +126,7 @@ scripts/sp test-real   # 真实 SAIG 联调：后端 6 项 + 浏览器「只回�
 | 真实 SAIG（单独命令，默认不调用） | 7 | 7 | 0 |
 | 人工验收（原貌对照、实物打样、商业吸引力） | 3 | — | 待人工 |
 
-- 默认命令共 267 个自动用例（静态 1 + pytest 248 + E2E 18），2026-12-19 17:21 实跑：通过 267、失败 0、跳过 0。Playwright `retries: 0`，没有靠重试才通过的用例。
+- 默认命令共 274 个自动用例（静态 1 + pytest 255 + E2E 18），2026-12-19 17:37 实跑：通过 274、失败 0、跳过 0。Playwright `retries: 0`，没有靠重试才通过的用例。
 - 真实 SAIG 7 项 = 后端 6 项（约 7 次请求，用独立的 `var/test-real` 数据目录）+ 浏览器 REAL-01（经本后端发「只回复 SAIG OK」，1 次极小调用，需先 `scripts/sp start`）。证据写到 `evidence/saig/`。完整业务链路 REAL-02（三套 AI 方案 → 校验包）要显式运行：`cd frontend && SAIG_REAL_BUSINESS=1 npx playwright test -c playwright.real.config.ts business.spec.ts`。结果和调用次数见 [docs/saig.md](docs/saig.md#7-真实-api-测试结果2026-12-19)。
 - 打样包可以单独核验：`.venv/bin/python scripts/verify_package.py <zip>`（pypdf / pypdfium2）。
 - 线上静态版的检查命令见「线上演示版」。
@@ -185,6 +186,15 @@ saig-22-streetprint/
 - 文本调用最多重试 `SAIG_MAX_RETRIES` 次。图像调用在单次任务内不重试，由任务队列重试，最多 3 次。重试不会重复计件。
 - 未配置时返回 409 `PROVIDER_NOT_CONFIGURED`，界面显示「未配置」。这时仍可用默认的程序生成，产品主流程不依赖 SAIG。
 - 界面和 `/ready` 显示四种状态：未配置、已配置（尚未实测）、真实可用、上游故障。
+- SAIG 限流（429）时，任务至少等 10 秒（或按网关的 Retry-After，最多 60 秒）再重试，不再 2–3 秒就重试。
+
+**火山方舟图像备用（可选）**
+
+- 配了 `VOLC_ARK_API_KEY` 时，SAIG 出图失败（限流 / 无额度 / 凭据或上游故障 / 超时 / 连不上）会把同一提示词发给火山方舟 Seedream，每套 1 次。SAIG 拒绝提示词（400）不改用，换模型解决不了。
+- 版本记录照实写：服务「火山方舟」、实际模型（取接口返回值）、方舟请求 ID、为什么改用（例如 SAIG 429）；不向方舟发送 seed，所以 seed 记为「未发送」。来源表的两条记录（AI 原图与印刷母版）也写火山方舟，不写 SAIG。
+- 改用后不做 SAIG 视觉自检（SAIG 刚失败），版本记录注明；人工原貌复核照旧必需。
+- 只有后端调用，key 只在 `.env`；方舟错误里的账号号码会被脱敏。测试环境默认不调用方舟，备用路径由注入的假网关测试（`tests/api/test_volc_fallback.py`）。
+- 2026-12-19 本机实测：`doubao-seedream-5-5` 账号未开通（404，不会自动开通）；`doubao-seedream-4-0-20260415` 返回 2048×2048 图，约 19 秒。
 
 **默认关闭的能力**
 
@@ -195,6 +205,7 @@ saig-22-streetprint/
 
 **其他外部服务**
 
+- 火山方舟 Seedream：SAIG 出图失败时的图像备用，见上文。
 - 豆包语音合成（`doubao-seed-tts-3.0`）：只在本机录制评委演示视频时生成旁白，产品不使用。
 - Netlify：只托管线上静态演示版，见下一节。
 - 安装时用到 PyPI 和 npm registry；字体从 google/fonts 仓库下载并校验 SHA-256。

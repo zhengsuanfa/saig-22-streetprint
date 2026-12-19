@@ -1,8 +1,8 @@
 # 测试报告（脱敏）· 街印 #22
 
-- 运行：`scripts/sp test`，2026-12-19 17:21（北京时间；加入 AI 提示词编辑（E2E-10 等）、线上静态版拒绝一切写操作、签名链接 10 分钟窗口稳定（修复 E2E-02 复跑时 `<img>` 加载被中断的 ERR_ABORTED；复现后修复，单项连跑 3 次通过）之后的全量回归；依赖版本同 13:57：vite 5.4.21、Playwright 1.66.1、fastapi 0.128.8、pillow 11.3.0）。
+- 运行：`scripts/sp test`，2026-12-19 17:37（北京时间；加入火山方舟图像备用（SAIG 出图失败时自动改用，`test_volc_fallback.py` 6 项）、429 后任务至少等 10 秒、来源表按实际出图服务署名之后的全量回归；依赖版本同 13:57：vite 5.4.21、Playwright 1.66.1、fastapi 0.128.8、pillow 11.3.0）。
 - 环境：隔离测试栈。前端 6122、API 9122，数据目录 `var/test`；pytest 用 `var/test-pytest`；进程级集成用 7220–7229。开发库（8122）未参与。
-- 原始日志在本机 `evidence/test-runs/20261219-172103/`（`00-static.txt`、`01-pytest.txt`、`pytest.xml`、`04-e2e.txt`、`e2e-results.json`、下载并解析过的文件、响应式截图）。该目录被 gitignore，不入库，用同一命令可重新生成。
+- 原始日志在本机 `evidence/test-runs/20261219-173726/`（`00-static.txt`、`01-pytest.txt`、`pytest.xml`、`04-e2e.txt`、`e2e-results.json`、下载并解析过的文件、响应式截图）。该目录被 gitignore，不入库，用同一命令可重新生成。
 - 汇总命令：`python3 scripts/summarize_run.py evidence/test-runs/<stamp> <sp test 控制台日志>`。
 - 脱敏：令牌、签名参数在服务端日志和评委请求日志中替换为 `***`（单元测试 `test_log_redaction`、独立验收 `test_runs_record_raw_facts_steps_and_timing` 断言）。本报告不含令牌、密钥或个人信息。
 - **报告里的判定是自动比对或待人工确认的结果，不是老师打分。**
@@ -12,8 +12,8 @@
 | 层 | 用例 | 通过 | 失败 | 跳过 | 阻塞 | 命令 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 静态交接检查 | 1 | 1 | 0 | 0 | 0 | `python3 tests/verify.py` |
-| 单元（含 SAIG 客户端 17 项：错误分类、重试上限、结构化修复、限流、脱敏） | 147 | 147 | 0 | 0 | 0 | `cd backend && ../.venv/bin/python -m pytest tests/unit` |
-| API 契约与接口（真实 SQLite + 文件目录；含 `/ai/*` 用本机假网关） | 71 | 71 | 0 | 0 | 0 | `… pytest tests/api` |
+| 单元（含 SAIG 客户端 17 项：错误分类、重试上限、结构化修复、限流、脱敏） | 148 | 148 | 0 | 0 | 0 | `cd backend && ../.venv/bin/python -m pytest tests/unit` |
+| API 契约与接口（真实 SQLite + 文件目录；含 `/ai/*` 用本机假网关） | 77 | 77 | 0 | 0 | 0 | `… pytest tests/api` |
 | 进程级集成（真实 uvicorn + worker，SIGKILL / 重启 / 并发） | 9 | 9 | 0 | 0 | 0 | `… pytest tests/integration` |
 | 独立验收（pypdf / pypdfium2 解析，8 题、未见主题、改规格、拔来源、超时重试） | 15 | 15 | 0 | 0 | 0 | `… pytest tests/independent` |
 | 盲测（5 个开发中未用过的主题 + 不重叠自检） | 6 | 6 | 0 | 0 | 0 | `… pytest tests/blind` |
@@ -21,7 +21,7 @@
 | 真实外部服务（SAIG，**单独命令，默认测试不调用**） | 7 | 7 | 0 | 0 | 0 | `scripts/sp test-real`：后端 6 项 + 浏览器 REAL-01「SAIG OK」；另 REAL-02 业务链路按需运行 1 次：功能断言与独立包核验全部通过；当时末尾控制台检查把预期的 409（正式出稿被拦截）计成报错。修正过滤后用 REAL-02R 复测（复用同一项目，0 次 SAIG 调用）：通过，预期 409 被过滤 1 次、其他报错 0（见 [docs/saig.md](../docs/saig.md#7-真实-api-测试结果2026-12-19)） |
 | 人工验收（原貌对照、实物打样、商业吸引力） | 3 | — | — | — | **3（待人工）** | 见第 4 节 |
 
-默认命令 `scripts/sp test` 可执行自动用例 267 个（静态 1 + pytest 248 + E2E 18）：通过 267，失败 0，跳过 0；Playwright `retries: 0`，没有靠重试才通过的用例。
+默认命令 `scripts/sp test` 可执行自动用例 274 个（静态 1 + pytest 255 + E2E 18）：通过 274，失败 0，跳过 0；Playwright `retries: 0`，没有靠重试才通过的用例。
 
 升级后的前两次全量运行各有 1 项 E2E 失败，均已查明原因、修正测试后重跑全量。两处修正都没有放宽阈值：
 - **E2E-02**：失败项是 `net::ERR_ABORTED`，原因是测试自己 `reload` / `goto` 时，旧页面仍在进行中的 API 请求被浏览器取消，并非服务端或网络故障。现在只把「主框架由测试导航之后才被取消」的请求另记在 `abortedByNavigation`，附在报告里；其他中断、网络错误和 5xx 照常判失败。

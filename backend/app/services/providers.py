@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import io
+import logging
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -18,8 +19,10 @@ import httpx
 from PIL import Image
 
 from ..config import settings
-from . import compose, procedural, saig
+from . import compose, procedural, saig, volc
 from .jobs import FatalError, RetryableError
+
+log = logging.getLogger("streetprint.providers")
 
 # Each style fixes only composition and visual language. The subject must come from the theme and the user's
 # elements, never from a sample theme (a fixed 「拱窗、清水红砖与梧桐叶」 here once made every theme look like 巴公房子).
@@ -63,6 +66,7 @@ def provider_status() -> Dict[str, Dict]:
             "cost": "按网关计费：每套 1 次图像调用 + 1 次视觉自检；评委演示默认不调用",
             "env": ["SAIG_BASE_URL", "SAIG_API_KEY", "SAIG_IMAGE_MODEL", "SAIG_MODEL"],
         },
+        "volc": volc.status_public(),  # not a selectable provider: used only inside the SAIG path when SAIG cannot draw
         **({"test-stub": {"state": "test-only", "label": "测试桩（仅测试环境）", "model": "test-stub/1"}} if settings.is_test else {}),
     }
 
@@ -145,15 +149,41 @@ def vision_selfcheck(img: Image.Image, ctx: saig.CallCtx) -> Dict:
             "upstreamRequestId": out["calls"][-1]["upstreamRequestId"], "repairs": out["repairs"], "advisory": True}
 
 
+def _saig_failure(e: saig.SaigError) -> Exception:
+    if e.retryable:
+        # a gateway rate limit needs more than the 2-3 s job backoff: wait at least 10 s (or its Retry-After, max 60 s)
+        wait = min(60.0, max(10.0, e.retry_after or 0)) if e.kind == "rate_limited" else None
+        return RetryableError(e.code, e.message, delay_s=wait)
+    return FatalError(e.code, e.message, details=e.as_details())
+
+
 def run_saig(slot: str, prompt: str, seed: int, ctx: Optional[saig.CallCtx] = None) -> ProviderResult:
-    """Real AI path: SAIG text-to-image -> honest composition (no upscaling) -> advisory vision self-check."""
+    """Real AI path: SAIG text-to-image -> honest composition (no upscaling) -> advisory vision self-check.
+
+    When SAIG cannot draw (rate limit / no quota / credentials / upstream / timeout / network) and the Volcano Ark key
+    is configured, the same prompt goes to Ark once. The version then says so: provider "volc", the Seedream model,
+    Ark's request ID, the SAIG error that caused the switch, and no seed (Ark is not sent one)."""
     ctx = ctx or saig.CallCtx(purpose=f"generate:{slot}")
+    fallback: Optional[Dict] = None
+    service = "saig"
     try:
         res = saig.image(prompt, ctx=ctx, seed=seed)
     except saig.SaigError as e:
-        if e.retryable:
-            raise RetryableError(e.code, e.message)
-        raise FatalError(e.code, e.message, details=e.as_details())
+        if e.kind not in volc.FALLBACK_KINDS or not volc.configured():
+            raise _saig_failure(e)
+        log.warning("saig image failed (%s), falling back to %s rid=%s", e.kind, volc.LABEL, ctx.request_id)
+        vctx = saig.CallCtx(purpose=f"generate:{slot}", owner_id=ctx.owner_id, project_id=ctx.project_id, job_id=ctx.job_id,
+                            request_id=ctx.request_id + "-volc")
+        try:
+            res = volc.image(prompt, ctx=vctx)
+        except saig.SaigError as e2:
+            msg = f"{e.message}；已自动改用{volc.LABEL}，也失败：{e2.message}"
+            if e.retryable or e2.retryable:
+                raise RetryableError(e.code, msg, delay_s=getattr(_saig_failure(e), "delay_s", None))
+            raise FatalError(e.code, msg, details={**e.as_details(), "fallback": e2.as_details()})
+        service = "volc"
+        fallback = {"from": "saig", "reason": e.kind, "httpStatus": e.http_status, "saigMessage": e.message[:200],
+                    "saigUpstreamRequestId": e.upstream_id}
     try:
         raw = Image.open(io.BytesIO(res.raw))
         raw.load()
@@ -161,16 +191,19 @@ def run_saig(slot: str, prompt: str, seed: int, ctx: Optional[saig.CallCtx] = No
         raise FatalError("UPSTREAM_BAD_RESPONSE", "SAIG 返回的不是可解码图像")
     raw = raw.convert("RGB")
     comp = compose.compose(slot, raw, seed)
-    vctx = saig.CallCtx(purpose=f"selfcheck:{slot}", owner_id=ctx.owner_id, project_id=ctx.project_id, job_id=ctx.job_id, request_id=ctx.request_id + "-v")
-    check = vision_selfcheck(raw, vctx)
+    if fallback:  # SAIG just failed: do not spend another (probably failing) SAIG call on the advisory check
+        check = {"status": "off", "note": f"SAIG 出图失败（{fallback['reason']}），已改用{volc.LABEL}；未做 SAIG 视觉自检"}
+    else:
+        vctx = saig.CallCtx(purpose=f"selfcheck:{slot}", owner_id=ctx.owner_id, project_id=ctx.project_id, job_id=ctx.job_id, request_id=ctx.request_id + "-v")
+        check = vision_selfcheck(raw, vctx)
     raw_png = io.BytesIO()
     raw.save(raw_png, "PNG")
     return ProviderResult(
         image=comp.image,
-        provider="saig",
+        provider=service,
         model_version=res.model,
         request_id=res.upstream_id or res.request_id,
-        seed=seed,
+        seed=seed if service == "saig" else None,
         prompt_summary=prompt[:300],
         ai_generated=True,
         key_regions=comp.key_regions,
@@ -181,7 +214,8 @@ def run_saig(slot: str, prompt: str, seed: int, ctx: Optional[saig.CallCtx] = No
             "raw_png": raw_png.getvalue(),
             "ai_meta": {
                 "raw": {"px": list(raw.size), "model": res.model, "sizeRequested": res.size_requested, "saigRequestId": res.request_id,
-                        "upstreamRequestId": res.upstream_id, "latencyMs": res.latency_ms, "attempts": res.attempts},
+                        "upstreamRequestId": res.upstream_id, "latencyMs": res.latency_ms, "attempts": res.attempts, "service": service},
+                "fallback": fallback,
                 "compose": comp.recipe,
                 "visionCheck": check,
                 "prompt": prompt[:1500],

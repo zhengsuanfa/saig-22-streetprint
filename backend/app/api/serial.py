@@ -71,6 +71,8 @@ def ai_meta_out(meta: Optional[Dict]) -> Optional[Dict]:
         "saigRequestId": raw.get("saigRequestId"), "upstreamRequestId": raw.get("upstreamRequestId"), "latencyMs": raw.get("latencyMs"),
         "layout": comp.get("layout"), "composer": comp.get("composer"), "upscaled": comp.get("upscaled"), "masterPx": comp.get("masterPx"),
         "visionCheck": {k: vc.get(k) for k in ("status", "flags", "note", "model", "code", "message")} if vc else None,
+        "service": raw.get("service") or "saig",
+        "fallback": {k: (meta.get("fallback") or {}).get(k) for k in ("from", "reason", "httpStatus", "saigMessage")} if meta.get("fallback") else None,
     }
 
 

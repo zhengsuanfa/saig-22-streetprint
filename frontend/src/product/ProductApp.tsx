@@ -6,6 +6,7 @@ import type { Job, Me, Placement, Preflight, Project, Readiness, Revision } from
 import { Dialog } from '../ui/Dialog'
 import { Logo } from '../ui/Logo'
 import { toast } from '../ui/toast'
+import { providerName } from '../ui/provider'
 import ApplyTab from './ApplyTab'
 import CheckTab from './CheckTab'
 import CreateTab from './CreateTab'
@@ -51,7 +52,8 @@ export function provenance(rev: Revision | null): { text: string; cls: string } 
   if (!vs.length) return { text: '尚未生成', cls: 'gray' }
   if (vs.some((v) => v!.isSample)) return { text: '样本 · 预生成，非本次生成', cls: 'gray' }
   const ai = vs.filter((v) => v!.aiGenerated).length
-  if (ai === vs.length) return { text: 'AI 生成图案（SAIG）', cls: '' }
+  const services = Array.from(new Set(vs.filter((v) => v!.aiGenerated).map((v) => providerName(v!.provider))))
+  if (ai === vs.length) return { text: `AI 生成图案（${services.join(' + ')}）`, cls: '' }
   if (ai) return { text: `混合：${ai} 套 AI 生成 · ${vs.length - ai} 套程序生成`, cls: '' }
   return { text: '程序生成 · 非 AI', cls: 'blue' }
 }

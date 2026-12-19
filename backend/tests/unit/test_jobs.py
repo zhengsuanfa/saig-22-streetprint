@@ -61,6 +61,15 @@ def test_retry_then_fail_after_max_attempts(owner_id):
         assert j.log[-1]["event"] == "failed"
 
 
+def test_retry_honours_a_minimum_delay(owner_id):
+    """A gateway rate limit asks for a longer wait than the 2 s first backoff."""
+    with SessionLocal() as db:
+        j = _mk(db, owner_id, max_attempts=3, status="running", attempts=1)
+        J.retry_or_fail(db, j, J.RetryableError("UPSTREAM_RATE_LIMITED", "429", delay_s=12))
+        delay = (J._aware(j.next_run_at) - now()).total_seconds()
+        assert j.status == "queued" and 11.0 < delay <= 12.0
+
+
 def test_claim_recovers_expired_lease(owner_id):
     with SessionLocal() as db:
         j = _mk(db, owner_id, created_at=OLD, status="running", attempts=1, worker_id="dead-worker", lease_until=now() - timedelta(seconds=5))

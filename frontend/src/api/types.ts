@@ -95,6 +95,8 @@ export interface AiMeta {
   rawPx: [number, number] | null; rawSha256: string | null; rawFileId: string | null; model: string | null; saigRequestId: string | null
   upstreamRequestId: string | null; latencyMs: number | null; layout: string | null; composer: string | null; upscaled: boolean | null; masterPx: number | null
   visionCheck: { status: string; flags?: string[]; note?: string; model?: string; code?: string; message?: string } | null
+  service?: string
+  fallback?: { from: string; reason: string; httpStatus: number | null; saigMessage: string } | null
 }
 
 export interface AiStatus {
