@@ -58,6 +58,7 @@ export class Director {
   private durs: Record<string, number>
   private ffStart: number | null = null
   private notes: Record<string, unknown> = {}
+  private received = 0
 
   constructor(page: Page, id: string) {
     this.page = page
@@ -85,6 +86,7 @@ export class Director {
     this.page = page
     const cdp = await page.context().newCDPSession(page)
     cdp.on('Page.screencastFrame', (fr: any) => {
+      this.received++
       const t = fr.metadata.timestamp as number
       if (this.held && t - this.held.t >= 1 / FPS_CAP && this.held.t > this.last) this.write(this.held.t, this.held.data)
       this.held = null
@@ -193,9 +195,27 @@ export class Director {
   // ---------------------------------------------------------------- cards (title / architecture / evidence)
 
   async card(body: string, extraCss = '') {
+    const before = this.received
     await this.page.setContent(cardHtml(body, extraCss))
     await this.page.evaluate(() => document.fonts.ready)
-    await this.nudge()
+    await this.ensureFrame(before)
+  }
+
+  /** Makes sure the screencast delivered a frame of the current screen; Chrome can stall the stream after a lost ack. */
+  private async ensureFrame(before: number) {
+    for (let i = 0; i < 8; i++) {
+      await this.nudge()
+      await this.page.waitForTimeout(120)
+      if (this.received > before) return
+    }
+    // stalled: restart the stream on the same page (the recording stays one continuous timeline)
+    await this.attach(this.page)
+    for (let i = 0; i < 10; i++) {
+      await this.page.waitForTimeout(150)
+      if (this.received > before) return
+      await this.nudge()
+    }
+    throw new Error(`视频 ${this.id}：截屏流在卡片页没有产生新帧`)
   }
 }
 

@@ -23,6 +23,8 @@ test('00 技术架构与目录', async ({ page }) => {
   const rows = report.slice(report.indexOf('## 1.'), report.indexOf('## 2.')).split('\n').filter((l) => /^\| (静态|单元|API|进程级|独立|盲测|浏览器|真实外部)/.test(l))
     .map((l) => l.split('|').map((x) => x.trim())).map((c) => `${c[1].replace(/（.*$/, '')}：${c[3]}/${c[2]} 通过，失败 ${c[4]}`)
   expect(rows.length).toBe(8)
+  const ranAt = /运行：`scripts\/sp test`，(\d{4}-\d{2}-\d{2} \d{2}:\d{2})/.exec(report)?.[1]
+  expect(ranAt, '测试报告里有本次全量运行时间').toBeTruthy()
   await page.addInitScript(CURSOR_SCRIPT)
   const d = new Director(page, '00')
   await page.goto('/judge')
@@ -135,6 +137,6 @@ test('00 技术架构与目录', async ({ page }) => {
       <li><code>scripts/sp test</code> 全量自动化（隔离端口 6122 / 9122）</li>
       <li><code>scripts/sp test-real</code> 真实 SAIG 联调（单独执行）</li>
       <li><code>scripts/sp video</code> 本组视频的配音、录屏与合成</li></ul></div>
-      <div class="box"><h3>最近一次全量结果（evidence/test-report.md，2026-12-19 11:28）</h3><ul>${rows.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div></div>`))
+      <div class="box"><h3>最近一次全量结果（evidence/test-report.md，${esc(ranAt!)}）</h3><ul>${rows.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div></div>`))
   await d.stop()
 })

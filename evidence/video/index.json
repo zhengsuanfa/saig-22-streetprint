@@ -1,0 +1,142 @@
+{
+ "00": {
+  "id": "00",
+  "file": "00-技术架构与目录.mp4",
+  "srt": "00-技术架构与目录.srt",
+  "label": "00 · 技术架构与目录",
+  "durationS": 170.5,
+  "bytes": 5854306,
+  "sha256": "4184fa90b8e9e5bc98ae209cf1e6e25a95f997d5e764fa2332e77923ceccc610",
+  "voice": "doubao",
+  "voiceDetail": "doubao-seed-tts-3.0 · multi_female_kefunvsheng_v3_uranus_bigtts · 语速 1",
+  "recordedAt": "2026-12-19T06:37:57.835Z",
+  "notes": {}
+ },
+ "01": {
+  "id": "01",
+  "file": "22-01-主题-巴公房子.mp4",
+  "srt": "22-01-主题-巴公房子.srt",
+  "label": "22-01 · 主题",
+  "durationS": 167.2,
+  "bytes": 12601046,
+  "sha256": "aaecb7d1048f39f4641dd8f94a2950884963490acaf2cf954e25a8e00d8e364c",
+  "voice": "doubao",
+  "voiceDetail": "doubao-seed-tts-3.0 · multi_female_kefunvsheng_v3_uranus_bigtts · 语速 1",
+  "recordedAt": "2026-12-19T06:05:24.032Z",
+  "notes": {
+   "projectId": "prj_b5da1ceec2db4295",
+   "provider": "procedural",
+   "aiProjectReopened": "prj_9464211543554ffc",
+   "verdict-22-01": "待人工复核"
+  }
+ },
+ "02": {
+  "id": "02",
+  "file": "22-02-换题-黎黄陂路.mp4",
+  "srt": "22-02-换题-黎黄陂路.srt",
+  "label": "22-02 · 换题",
+  "durationS": 70.9,
+  "bytes": 6281350,
+  "sha256": "e1516f471bcca3a829573aa7a48b2657b2d2a64be3922ce990d97d54e7c8ed87",
+  "voice": "doubao",
+  "voiceDetail": "doubao-seed-tts-3.0 · multi_female_kefunvsheng_v3_uranus_bigtts · 语速 1",
+  "recordedAt": "2026-12-19T06:06:35.241Z",
+  "notes": {
+   "verdict-22-02": "通过"
+  }
+ },
+ "03": {
+  "id": "03",
+  "file": "22-03-尺寸-明信片.mp4",
+  "srt": "22-03-尺寸-明信片.srt",
+  "label": "22-03 · 尺寸 · 明信片",
+  "durationS": 87.2,
+  "bytes": 8111723,
+  "sha256": "81478dc54bd4f9ac84271de8b7351c9a0e0c6f2114c46bbaf6a1aa5adc8c962e",
+  "voice": "doubao",
+  "voiceDetail": "doubao-seed-tts-3.0 · multi_female_kefunvsheng_v3_uranus_bigtts · 语速 1",
+  "recordedAt": "2026-12-19T06:11:41.902Z",
+  "notes": {
+   "proofFile": "A_朱砂街角_明信片_校验稿.pdf",
+   "verdict-22-03": "通过"
+  }
+ },
+ "04": {
+  "id": "04",
+  "file": "22-04-尺寸-帆布袋印花区.mp4",
+  "srt": "22-04-尺寸-帆布袋印花区.srt",
+  "label": "22-04 · 尺寸 · 帆布袋",
+  "durationS": 74.9,
+  "bytes": 7315204,
+  "sha256": "b4deae9eb844316fa23213daa9226ac31e0aa3a85c451b45b2a749fc8320edb3",
+  "voice": "doubao",
+  "voiceDetail": "doubao-seed-tts-3.0 · multi_female_kefunvsheng_v3_uranus_bigtts · 语速 1",
+  "recordedAt": "2026-12-19T06:12:57.491Z",
+  "notes": {
+   "verdict-22-04": "通过"
+  }
+ },
+ "05": {
+  "id": "05",
+  "file": "22-05-尺寸-冰箱贴.mp4",
+  "srt": "22-05-尺寸-冰箱贴.srt",
+  "label": "22-05 · 尺寸 · 冰箱贴",
+  "durationS": 52.6,
+  "bytes": 5892703,
+  "sha256": "a54e91f14c1a8cfa363ff7ff1ad716f0a03ee2a09acc3c42215d9e837b1c2a53",
+  "voice": "doubao",
+  "voiceDetail": "doubao-seed-tts-3.0 · multi_female_kefunvsheng_v3_uranus_bigtts · 语速 1",
+  "recordedAt": "2026-12-19T06:13:50.838Z",
+  "notes": {
+   "verdict-22-05": "通过"
+  }
+ },
+ "06": {
+  "id": "06",
+  "file": "22-06-红线-删除来源证明.mp4",
+  "srt": "22-06-红线-删除来源证明.srt",
+  "label": "22-06 · 红线",
+  "durationS": 74.5,
+  "bytes": 7624244,
+  "sha256": "18649ea0b7007b964e687f39e7d2a344f8edd943b0b1fd854a7009671749dc39",
+  "voice": "doubao",
+  "voiceDetail": "doubao-seed-tts-3.0 · multi_female_kefunvsheng_v3_uranus_bigtts · 语速 1",
+  "recordedAt": "2026-12-19T06:15:06.697Z",
+  "notes": {
+   "sourceEvidenceRestored": true,
+   "verdict-22-06": "通过"
+  }
+ },
+ "07": {
+  "id": "07",
+  "file": "22-07-异常-非法规格.mp4",
+  "srt": "22-07-异常-非法规格.srt",
+  "label": "22-07 · 异常",
+  "durationS": 83.1,
+  "bytes": 6185917,
+  "sha256": "a3d2b31939d4a7e8cbc094b861f704e57e4a94ebfe3f3ffef2b4193fea632abc",
+  "voice": "doubao",
+  "voiceDetail": "doubao-seed-tts-3.0 · multi_female_kefunvsheng_v3_uranus_bigtts · 语速 1",
+  "recordedAt": "2026-12-19T06:16:31.175Z",
+  "notes": {
+   "verdict-22-07": "通过"
+  }
+ },
+ "08": {
+  "id": "08",
+  "file": "22-08-交付-打样包.mp4",
+  "srt": "22-08-交付-打样包.srt",
+  "label": "22-08 · 交付",
+  "durationS": 158.5,
+  "bytes": 9744703,
+  "sha256": "3a58d7dd6653704dc3a0a1fd1b3b9a224903fd8d882d23563bc4f93b9e8ab9dc",
+  "voice": "doubao",
+  "voiceDetail": "doubao-seed-tts-3.0 · multi_female_kefunvsheng_v3_uranus_bigtts · 语速 1",
+  "recordedAt": "2026-12-19T06:23:10.714Z",
+  "notes": {
+   "zip": "巴公房子_打样包.zip",
+   "zipSha256": "1652ace35ecc92e9c6acaa759407c35bf38bb7bca133d05a571b9ab3bcb5707f",
+   "verdict-22-08": "通过"
+  }
+ }
+}
