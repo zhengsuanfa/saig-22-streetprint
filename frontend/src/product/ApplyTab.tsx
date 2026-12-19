@@ -6,6 +6,7 @@ import { toast } from '../ui/toast'
 import { place, PRODUCTS, shortName } from './geometry'
 import { ProductMock } from './Mockups'
 import { PrintBox } from './PrintBox'
+import { useWidth } from './useWidth'
 import { provenance, useApp } from './ProductApp'
 
 const ICONS: Record<string, JSX.Element> = { postcard: <Frame size={28} />, 'tote-print': <ShoppingBag size={28} />, magnet: <Square size={28} /> }
@@ -17,21 +18,13 @@ export default function ApplyTab() {
   const serverP = placements.find((p) => p.slot === slot && p.product === product) || null
   const [local, setLocal] = useState<Placement | null>(serverP)
   const [saving, setSaving] = useState(false)
-  const wrapRef = useRef<HTMLDivElement>(null)
-  const [wrapW, setWrapW] = useState(900)
+  const [wrapRef, wrapW] = useWidth<HTMLDivElement>()
   const timer = useRef<number | null>(null)
   const pendingPatch = useRef<Record<string, unknown>>({})
   const verRef = useRef<{ id: string; version: number } | null>(null)
   if (local) verRef.current = { id: local.id, version: Math.max(local.version, verRef.current?.id === local.id ? verRef.current.version : 0) }
 
   useEffect(() => { setLocal(serverP) }, [serverP?.id, serverP?.version]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const el = wrapRef.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setWrapW(el.clientWidth))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
 
   const flush = useCallback(async () => {
     const cur = verRef.current

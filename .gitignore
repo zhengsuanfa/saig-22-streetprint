@@ -22,3 +22,4 @@ frontend/playwright-report/
 evidence/tmp/
 frontend/tsconfig.tsbuildinfo
 *.tsbuildinfo
+evidence/test-runs/

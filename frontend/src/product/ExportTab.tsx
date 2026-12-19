@@ -6,6 +6,7 @@ import { Dialog } from '../ui/Dialog'
 import { toast } from '../ui/toast'
 import { PRODUCTS, shortName } from './geometry'
 import { ProductMock } from './Mockups'
+import { useWidth } from './useWidth'
 import { provenance, useApp } from './ProductApp'
 
 export default function ExportTab() {
@@ -18,19 +19,11 @@ export default function ExportTab() {
   const [last, setLast] = useState<ExportRec | null>(null)
   const [err, setErr] = useState('')
   const abortRef = useRef<AbortController | null>(null)
-  const cellRef = useRef<HTMLDivElement>(null)
-  const [cellW, setCellW] = useState(200)
+  const [cellRef, cellW] = useWidth<HTMLDivElement>()
 
   const loadHistory = async () => { if (project) { try { const h = await api.exports(project.id); setHistory(h); setLast((cur) => cur || h.find((x) => x.status === 'ready') || null) } catch { /* ignore */ } } }
   useEffect(() => { refreshPreflight(); loadHistory() }, [project?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => abortRef.current?.abort(), [])
-  useEffect(() => {
-    const el = cellRef.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setCellW(el.clientWidth))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [placements.length])
 
   if (!project) return null
   const prov = provenance(revision)

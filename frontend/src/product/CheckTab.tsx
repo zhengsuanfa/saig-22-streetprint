@@ -6,6 +6,7 @@ import { Dialog } from '../ui/Dialog'
 import { toast } from '../ui/toast'
 import { PRODUCTS, shortName } from './geometry'
 import { PrintBox } from './PrintBox'
+import { useWidth } from './useWidth'
 import { provenance, useApp } from './ProductApp'
 import { ReviewDialog } from './SourcesTab'
 
@@ -21,15 +22,7 @@ export default function CheckTab() {
   const [hist, setHist] = useState<string | null>(null)
   const [busy, setBusy] = useState('')
   const [review, setReview] = useState<string | null>(null)
-  const wrapRef = useRef<HTMLDivElement>(null)
-  const [wrapW, setWrapW] = useState(900)
-  useEffect(() => {
-    const el = wrapRef.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setWrapW(el.clientWidth))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+  const [wrapRef, wrapW] = useWidth<HTMLDivElement>()
 
   if (!project) return null
   const specs = project.specs
@@ -115,7 +108,7 @@ export default function CheckTab() {
 
         <div className="row between" style={{ marginTop: 18 }}>
           <h3 className="serif" style={{ margin: 0, fontSize: 20 }}>预检结果 {item && <span className={`chip ${item.status === 'ready' ? 'ok' : 'bad'}`} style={{ fontFamily: 'var(--sans)' }}>{item.status === 'ready' ? '可进入生产' : '已阻止生产'}</span>}</h3>
-          <div className="row">
+          <div className="row" style={{ flexWrap: 'wrap' }}>
             <button className="btn small ghost" onClick={recheck} disabled={busy === 'pf'}><RefreshCw size={16} />重新检查</button>
             <button className="btn small outline" onClick={proof} disabled={!pl || busy === 'proof'}>{busy === 'proof' ? <span className="spinner" style={{ width: 16, height: 16, margin: 0, borderWidth: 2 }} /> : <Download size={16} />}下载校对稿 PDF</button>
           </div>

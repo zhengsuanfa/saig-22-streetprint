@@ -99,7 +99,7 @@ cmd_test() {
   (cd backend && STREETPRINT_DATA_DIR="$ROOT/var/test-pytest" "$PY" -m pytest -q -p no:cacheprovider --junitxml="$OUT/pytest.xml" tests 2>&1 | tee "$OUT/01-pytest.txt"); s1=${PIPESTATUS[0]}
   echo "== 4 浏览器端到端（Playwright + 本机 Chrome，测试端口 6122/9122）"
   stop_env test >/dev/null; rm -rf "$ROOT/var/test"; start_env test
-  (cd frontend && E2E_BASE="http://127.0.0.1:6122" E2E_OUT="$OUT" npx playwright test --reporter=list,json 2>&1 | tee "$OUT/04-e2e.txt"); s4=${PIPESTATUS[0]}
+  (cd frontend && E2E_BASE="http://127.0.0.1:6122" E2E_OUT="$OUT" npx playwright test 2>&1 | tee "$OUT/04-e2e.txt"); s4=${PIPESTATUS[0]}
   [ -f frontend/test-results/.last-run.json ] && cp frontend/test-results/.last-run.json "$OUT/04-e2e-last-run.json"
   stop_env test >/dev/null
   echo "== 结果：static=$s0 pytest=$s1 e2e=$s4 （0=通过）  日志：$OUT"
@@ -108,7 +108,7 @@ cmd_test() {
 
 cmd_test_real() {
   env_of dev
-  (cd backend && "$PY" -m pytest -q -p no:cacheprovider -m real tests_real 2>&1) || true
+  (cd backend && "$PY" -m pytest -v -rs -p no:cacheprovider -m real tests_real 2>&1)
 }
 
 case "${1:-help}" in
