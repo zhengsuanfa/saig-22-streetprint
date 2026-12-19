@@ -294,3 +294,38 @@ table.tbl th { background: var(--card-2); font-weight: 600; color: var(--ink-2);
 .ai-brief { margin-top: 10px; padding: 12px 14px; border: 1px dashed var(--accent); border-radius: 10px; background: #fffaf4; font-size: 14px; }
 .ai-brief .tags { margin-top: 6px; }
 .ai-brief ul { margin: 6px 0 0; padding-left: 18px; }
+
+/* —— 动效：短、服务于理解；系统「减少动态」时全部关闭 —— */
+@keyframes sp-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes sp-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sp-rise { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+main > .work { animation: sp-enter .24s cubic-bezier(.2, .7, .2, 1) both; }
+.dcard { animation: sp-rise .36s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.dcard .art img { animation: sp-fade .45s ease both; }
+.scene, .flatwrap { animation: sp-fade .22s ease both; }
+.mock { transition: translate .18s ease, filter .18s ease; }
+.mock:hover { translate: 0 -4px; filter: drop-shadow(0 6px 10px rgba(90, 60, 30, .12)); }
+.printbox.ease img { transition: left .26s cubic-bezier(.2, .7, .2, 1), top .26s cubic-bezier(.2, .7, .2, 1), width .26s cubic-bezier(.2, .7, .2, 1), height .26s cubic-bezier(.2, .7, .2, 1); }
+.tile, .seg button { transition: background-color .15s, border-color .15s, color .15s; }
+
+/* 3D 样机预览（three.js 懒加载；仅预览） */
+.m3d, .m3d-canvas { position: absolute; inset: 0; }
+.m3d-canvas canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.m3d-canvas canvas:active { cursor: grabbing; }
+.m3d-bar { position: absolute; left: 12px; right: 12px; top: 12px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 2; }
+.m3d-bar > * { pointer-events: auto; }
+.m3d-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.m3d-tools .btn { background: rgba(255, 250, 244, .9); }
+.m3d-note { position: absolute; left: 14px; top: 14px; z-index: 2; }
+@media (max-width: 760px) {
+  .scene.is-3d { min-height: 540px; }
+  .m3d-bar .chip { font-size: 12px; }
+  .scene > .chip, .m3d-bar .chip { white-space: normal; max-width: calc(100% - 28px); height: auto; min-height: 28px; line-height: 1.35; padding-top: 4px; padding-bottom: 4px; }
+  .m3d-tools .btn { padding: 0 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main > .work, .dcard, .dcard .art img, .scene, .flatwrap { animation: none !important; }
+  .mock, .printbox.ease img, .tile, .seg button { transition: none !important; }
+  .mock:hover { translate: none; }
+}

@@ -1,8 +1,8 @@
 # 测试报告（脱敏）· 街印 #22
 
-- 运行：`scripts/sp test`，2026-12-19 09:30（北京时间），本机 macOS，Python 3.9.6，Node 22，Google Chrome（Playwright `channel: chrome`）。
+- 运行：`scripts/sp test`，2026-12-19 11:28（北京时间；SAIG 接入与动效之后的全量回归），本机 macOS，Python 3.9.6，Node 22，Google Chrome（Playwright `channel: chrome`）。
 - 环境：隔离测试栈。前端 6122、API 9122，数据目录 `var/test`；pytest 用 `var/test-pytest`；进程级集成用 7220–7229。开发库（8122）未参与。
-- 原始日志在本机 `evidence/test-runs/20261219-093039/`（`00-static.txt`、`01-pytest.txt`、`pytest.xml`、`04-e2e.txt`、`e2e-results.json`、下载并解析过的文件、响应式截图）。该目录被 gitignore，不入库，用同一命令可重新生成。
+- 原始日志在本机 `evidence/test-runs/20261219-112835/`（`00-static.txt`、`01-pytest.txt`、`pytest.xml`、`04-e2e.txt`、`e2e-results.json`、下载并解析过的文件、响应式截图）。该目录被 gitignore，不入库，用同一命令可重新生成。
 - 汇总命令：`python3 scripts/summarize_run.py evidence/test-runs/<stamp> <sp test 控制台日志>`。
 - 脱敏：令牌、签名参数在服务端日志和评委请求日志中替换为 `***`（单元测试 `test_log_redaction`、独立验收 `test_runs_record_raw_facts_steps_and_timing` 断言）。本报告不含令牌、密钥或个人信息。
 - **报告里的判定是自动比对或待人工确认的结果，不是老师打分。**
@@ -12,16 +12,16 @@
 | 层 | 用例 | 通过 | 失败 | 跳过 | 阻塞 | 命令 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 静态交接检查 | 1 | 1 | 0 | 0 | 0 | `python3 tests/verify.py` |
-| 单元 | 126 | 126 | 0 | 0 | 0 | `cd backend && ../.venv/bin/python -m pytest tests/unit` |
-| API 契约与接口（真实 SQLite + 文件目录） | 59 | 59 | 0 | 0 | 0 | `… pytest tests/api` |
+| 单元（含 SAIG 客户端 17 项：错误分类、重试上限、结构化修复、限流、脱敏） | 144 | 144 | 0 | 0 | 0 | `cd backend && ../.venv/bin/python -m pytest tests/unit` |
+| API 契约与接口（真实 SQLite + 文件目录；含 `/ai/*` 用本机假网关） | 69 | 69 | 0 | 0 | 0 | `… pytest tests/api` |
 | 进程级集成（真实 uvicorn + worker，SIGKILL / 重启 / 并发） | 9 | 9 | 0 | 0 | 0 | `… pytest tests/integration` |
 | 独立验收（pypdf / pypdfium2 解析，8 题、未见主题、改规格、拔来源、超时重试） | 15 | 15 | 0 | 0 | 0 | `… pytest tests/independent` |
 | 盲测（5 个开发中未用过的主题 + 不重叠自检） | 6 | 6 | 0 | 0 | 0 | `… pytest tests/blind` |
-| 浏览器端到端（Playwright，真实点击 / 上传 / 下载 + pdf-lib / JSZip 解析） | 12 | 12 | 0 | 0 | 0 | `cd frontend && E2E_BASE=http://127.0.0.1:6122 npx playwright test` |
-| 真实外部服务（SAIG 图像网关） | 1 | 0 | 0 | 0 | **1** | `scripts/sp test-real`：未配置，报告 BLOCKED |
+| 浏览器端到端（Playwright，真实点击 / 上传 / 下载 + pdf-lib / JSZip 解析；含 3D 动效 E2E-M1–M4） | 16 | 16 | 0 | 0 | 0 | `cd frontend && E2E_BASE=http://127.0.0.1:6122 npx playwright test` |
+| 真实外部服务（SAIG，**单独命令，默认测试不调用**） | 7 | 7 | 0 | 0 | 0 | `scripts/sp test-real`：后端 6 项 + 浏览器 REAL-01「SAIG OK」；另 REAL-02 业务链路按需运行 1 次：功能断言与独立包核验全部通过，末尾控制台检查把预期的 409（正式出稿被拦截）计成报错，已修正过滤，为省调用未重跑（见 [docs/saig.md](../docs/saig.md#7-真实-api-测试结果2026-12-19)） |
 | 人工验收（原貌对照、实物打样、商业吸引力） | 3 | — | — | — | **3（待人工）** | 见第 4 节 |
 
-合计可执行自动用例 228 个：通过 228，失败 0，跳过 0；Playwright `retries: 0`，没有靠重试才通过的用例。另有阻塞 1 个（真实 AI 服务），待人工 3 项。
+默认命令 `scripts/sp test` 可执行自动用例 260 个（静态 1 + pytest 243 + E2E 16）：通过 260，失败 0，跳过 0；Playwright `retries: 0`，没有靠重试才通过的用例。默认测试不触网、不调用付费接口（测试环境忽略 `.env`）。真实 SAIG 补测 7 项另跑，全部通过；待人工 3 项。
 
 ## 2. 评委 8 题（独立验收 `test_judge_cases.py`，通过评委接口执行）
 
@@ -52,12 +52,14 @@
 | 6 路并发生成、同幂等键并发、并发改同一套用配置 | 通过：只受理 1 个，其余 409 / 同一任务，无 500 | `test_concurrent_*` |
 | 重启 API 与 worker 后读回项目与文件 | 通过 | `test_data_and_files_survive_restart` |
 | 1586 / 1440 / 1280 / 390 / 375 / 320 px | 通过：无横向溢出，手机导航触控 ≥ 40 px | E2E-04 |
+| 3D 样机：懒加载、与平面同一几何（≤ 0.05 mm）、隐藏暂停、往返 18 次释放 WebGL、减少动态、无 WebGL 降级、五种宽度 | 通过 | E2E-M1 – M4；截图 `evidence/motion/` |
+| SAIG 上游 401 / 403 / 429 / 5xx / 超时 / 网络 / 结构化不合格 | 通过：401/403/4xx 不重试，可重试类有上限退避，错误可读 | `tests/unit/test_saig_client.py`、`tests/api/test_ai_routes.py`；真实错误密钥 401 `test_06` |
 
 ## 4. 尚未机器核验 / 需要人工或授权
 
 | 项目 | 状态 | 补测方式 |
 | --- | --- | --- |
-| SAIG 真实 AI 生成 | 阻塞（未授权、未配置） | 在 `.env` 填写 `SAIG_BASE_URL`、`SAIG_API_KEY`、`SAIG_IMAGE_MODEL` → `scripts/sp test-real`（约 1 次图像调用）→ 产品中选 SAIG 生成一轮，检查 AI 标识 |
+| SAIG 真实 AI 生成 | 已接通并实测（2026-12-19）；AI 方案涉及真实建筑，正式出稿仍需人工原貌复核 | `scripts/sp test-real`；业务链路 `SAIG_REAL_BUSINESS=1`（约 3 次图像 + 3–6 次视觉）；包独立核验 `scripts/verify_package.py <zip>` |
 | 实物打样（裁切、纸张、印花、冰箱贴） | 待测 | 用 ZIP 中 `print/*.pdf` 交印厂打样 |
 | 建筑原貌对照 | 人工 | 复核人在「素材来源」逐套填写依据；系统只记录，不替人判断 |
 | 图案商业吸引力 | 人工 | 评委判断 |

@@ -1,10 +1,11 @@
 import type { Geometry, KeyRegion, Spec } from '../api/types'
+import { artRectMm } from './geometry'
 
 // Renders the bleed box (or only the trim area) at `pxPerMm`, placing the master exactly where the server geometry says.
 export function PrintBox({
-  spec, geo, src, pxPerMm, guides = false, regions = [], trimOnly = false, onPointerDown, alt,
+  spec, geo, src, pxPerMm, guides = false, regions = [], trimOnly = false, onPointerDown, alt, ease = false,
 }: {
-  spec: Spec; geo: Geometry | null; src?: string; pxPerMm: number; guides?: boolean; regions?: KeyRegion[]; trimOnly?: boolean
+  spec: Spec; geo: Geometry | null; src?: string; pxPerMm: number; guides?: boolean; regions?: KeyRegion[]; trimOnly?: boolean; ease?: boolean
   onPointerDown?: (e: React.PointerEvent<HTMLDivElement>) => void; alt?: string
 }) {
   const b = spec.bleedMm
@@ -13,11 +14,11 @@ export function PrintBox({
   const k = pxPerMm
   const W = (trimOnly ? spec.widthMm : bw) * k
   const H = (trimOnly ? spec.heightMm : bh) * k
-  const shift = trimOnly ? -b * k : 0
+  const r = geo ? artRectMm(spec, geo, trimOnly) : null
   return (
-    <div className="printbox" style={{ width: W, height: H, cursor: onPointerDown ? 'grab' : undefined, touchAction: onPointerDown ? 'none' : undefined }} onPointerDown={onPointerDown}>
-      {geo && src && (
-        <img src={src} alt={alt || ''} draggable={false} style={{ left: geo.x0 * k + shift, top: geo.y0 * k + shift, width: geo.w * k, height: geo.h * k }} />
+    <div className={`printbox${ease ? ' ease' : ''}`} style={{ width: W, height: H, cursor: onPointerDown ? 'grab' : undefined, touchAction: onPointerDown ? 'none' : undefined }} onPointerDown={onPointerDown}>
+      {r && src && (
+        <img src={src} alt={alt || ''} draggable={false} style={{ left: r.x * k, top: r.y * k, width: r.w * k, height: r.h * k }} />
       )}
       {guides && (
         <svg className="guides" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">

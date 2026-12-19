@@ -7,6 +7,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [docs/api.md](docs/api.md) | 接口清单、错误码、可运行的 curl 示例；OpenAPI 实时见 `/api/v1/openapi.json`、`/api/v1/docs` |
+| [docs/motion.md](docs/motion.md) | 动效与 3D 样机预览：three.js 版本与许可、包体增量、降级与暂停策略、测试 |
 | [docs/saig.md](docs/saig.md) | SAIG 大模型接入：改动文件、配置与切换模型、调用示例、网关兼容性实测、错误分类与重试、真实 API 测试结果与调用次数 |
 | [docs/acceptance-matrix.md](docs/acceptance-matrix.md) | 验收矩阵（考题 / 红线 / 主画面 / 接口 → 测试编号 → 自动或人工） |
 | [docs/control-matrix.md](docs/control-matrix.md) | 每个按钮：控件 → 方法 + URL → 请求/响应 → 数据库/文件 → 异常 → 测试编号 |
@@ -102,6 +103,7 @@ scripts/sp clean-test  # 停止测试栈并删除 var/test、var/test-pytest
 | --- | --- | --- | --- |
 | Python 包（`backend/requirements.lock`：FastAPI、uvicorn、Pydantic、SQLAlchemy、Alembic、Pillow、NumPy、ReportLab、httpx、python-multipart；测试 pytest、pypdf、pypdfium2、jsonschema） | PyPI | `.venv` 约 84 MB | MIT / BSD / Apache-2.0 / HPND（Pillow）/ BSD（ReportLab） |
 | npm 包（`frontend/package-lock.json`：React、react-router-dom、lucide-react、Vite、TypeScript、@playwright/test、pdf-lib、JSZip） | npm registry | `node_modules` 约 151 MB | MIT / ISC / Apache-2.0；JSZip 选用 MIT |
+| three 0.187.0（3D 样机预览，懒加载）· @types/three 0.187.0（开发） | npm registry | 安装约 23 MB（另 @types/three 4.7 MB）；构建后独立分块 570 kB（gzip 146 kB），首屏包不变 | MIT |
 | 字体 ZCOOL XiaoWei Regular | google/fonts（`scripts/sp init` 下载，SHA-256 `a42b6201…7ff1` 校验） | 6.3 MB | SIL OFL 1.1（`backend/assets/fonts/OFL.txt`） |
 | 浏览器 | 本机已装 Google Chrome | — | 不随仓库分发 |
 

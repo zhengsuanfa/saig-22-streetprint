@@ -20,6 +20,13 @@ export function place(spec: Pick<Spec, 'widthMm' | 'heightMm' | 'bleedMm'>, mw: 
   return { x0, y0, w, h, covers_bleed: covers, covers_trim: coversTrim, effective_ppi: ppi, uncovered_mm2: Math.max(0, bw * bh - ix * iy) }
 }
 
+// Where the master image sits (mm) on the face being drawn: the bleed box, or only the trim area (trimOnly).
+// PrintBox (flat view + CSS mock-ups) and the 3D preview textures both call this, so every preview uses the server geometry as is.
+export function artRectMm(spec: Pick<Spec, 'bleedMm'>, geo: Pick<Geometry, 'x0' | 'y0' | 'w' | 'h'>, trimOnly: boolean) {
+  const s = trimOnly ? -spec.bleedMm : 0
+  return { x: geo.x0 + s, y: geo.y0 + s, w: geo.w, h: geo.h }
+}
+
 export const PRODUCTS = [
   { id: 'postcard', short: '明信片' },
   { id: 'tote-print', short: '帆布袋' },

@@ -22,6 +22,8 @@
 | 参考图 · 上传 | POST `/projects/:id/sources`（multipart） | `file, kind, author, license, evidence…` → Source | sources；`files/` 原图 | 415 类型不符、413 超限、422 种类非法 | E2E-01（真/伪 PNG）；A `test_upload_checks_real_type_size_and_kind` |
 | 方案卡 · 锁定 | PATCH `/designs/:id` | `{locked}` → Design | designs | — | E2E-01；A `test_lock_regenerate_switch_and_reopen` |
 | 方案卡 · 单套重试 | POST `/designs/:id/versions`（`Idempotency-Key`） | `{provider}` → `{job}` | design_versions, jobs | 409 `LOCKED` | 同上 |
+| 生成方式 · SAIG AI 生成 | 同「生成三套图案」，`{provider:"saig"}` | → `{job}`；每套 1 次图像 + 1 次视觉自检 | ai_calls（审计）；design_versions.ai_meta；`files/` AI 原图 + 母版；sources 两条（AI 原图、母版） | 未配置 409 `PROVIDER_NOT_CONFIGURED`；上游 401/403/4xx 不重试、429/5xx/超时按队列退避（见 [saig.md](saig.md)） | U `test_saig_client.py`；A `test_ai_routes.py`；REAL `test_05_one_real_ai_design_is_print_ready_resolution`、REAL-02 |
+| AI 拆解元素建议 | POST `/ai/projects/:id/brief` | → `{motifs, styleNotes, cautions, requestId, upstreamRequestId}` | ai_calls | 502 `UPSTREAM_SCHEMA_INVALID`（修复 1 次仍不合格，不用未校验内容）；404 非本人项目；429 | A `test_brief_*`；REAL `test_04_structured_brief` |
 | 方案卡 · 版本记录 / 切换 | GET `/designs/:id/versions`；PATCH `/designs/:id` `{activeVersionId}` | → Version[]（模型、seed/请求 ID、提示词摘要、时间、来源、母版 SHA） | design_versions；placements 跟随 | 409 `LOCKED` | E2E-01；A `test_generation_records_provenance` |
 
 ## 商品套用
@@ -31,7 +33,9 @@
 | 方案 / 品类切换 | GET `/projects/:id/placements` | → Placement[9] | placements | 不足 9 件显示数量 | A `test_placements_nine_unique_and_transform_ops` |
 | 缩放 / 位移 / 拖动 / 锁比例 / 居中 | PATCH `/placements/:id`（350 ms 防抖） | `{scale,offsetXMm,offsetYMm,lockRatio,version}` → Placement（含 geometry） | placements（+ history） | 422 `INVALID_TRANSFORM`；409 版本冲突 → 重新载入 | E2E-01；I `test_concurrent_placement_patch_optimistic_lock` |
 | 撤销 / 重置 | POST `/placements/:id/undo` / `/reset` | → Placement | placements | 409 `NOTHING_TO_UNDO` | E2E-01；A `test_nothing_to_undo` |
-| 平面 / 实景 | 无请求（纯前端预览；实景样机不进生产稿） | — | — | — | E2E-01 |
+| 平面 / 实景 | PATCH `/placements/:id` `{viewMode}`（记住该件的预览方式） | → Placement | placements.view_mode | 409 版本冲突 → 重新载入 | E2E-01 |
+| 3D（预览方式） | 无请求；`?view=3d`，首次打开才懒加载 3D 分块（three.js） | — | — | 无 WebGL / 分块载入失败 → 静态样机 + 说明；减少动态 → 静止按需绘制 | E2E-M1、E2E-M2、E2E-M3、E2E-M4 |
+| 3D · 左转 / 右转 / 复位 / 拖动 / 点选商品 | 无请求（点选 = 切换编辑对象，同左侧「编辑对象」） | — | — | 页面隐藏或滚出视口即暂停渲染；离开 3D 释放 WebGL 上下文 | E2E-M1、E2E-M4 |
 
 ## 印刷检查
 
@@ -61,6 +65,7 @@
 | 控件 | 方法 + URL | 请求 → 响应 | 数据库 / 文件 | 异常处理 | 测试 |
 | --- | --- | --- | --- | --- | --- |
 | 生成打样包 | POST `/projects/:id/exports`（`Idempotency-Key`） | `{mode:"production",includeProof}` → `{export, job}` 202 | exports, jobs；`files/` 9 PDF + 9 校对 + 样机 + CSV + 清单 + 校验和 + 说明 → ZIP | 409 `EXPORT_BLOCKED` 列出问题 + 去处理；409 `INCOMPLETE_SET`；409 `DUPLICATE_SUBMISSION` | E2E-01；A `test_production_export_blocked_until_reviews` `test_export_duplicate_and_idempotency` |
+| 导出校验包（非正式出稿） | POST `/projects/:id/exports` `{mode:"proof"}` | → `{export, job}`；ZIP 根目录 `…_校验包`，`manifest.mode = proof` | 同上（同一 9 份印刷 PDF 生成器） | 只在正式出稿被拦截时提供；不改变预检结论、不代替人工复核 | REAL-02；`scripts/verify_package.py` |
 | 进度 · 取消 | GET `/jobs/:id`、POST `/jobs/:id/cancel` | → Job | jobs | 被杀 worker 恢复只出一份 | I `test_sigkill_mid_export_recovers_exactly_once` |
 | 下载 ZIP / 单件 PDF | GET `/exports/:id` → GET `/files/:id?sig=` | → ZIP / PDF 字节（名称、类型、SHA-256 头） | `files/` | 410 / 404 | E2E-01（JSZip + pdf-lib 全检）；A `test_file_download_real_bytes_and_headers` |
 | 预览清单 / 导出历史 | GET `/projects/:id/exports` | → Export[] | exports | — | E2E-01 |
@@ -77,5 +82,7 @@
 | 用例列表 / 筛选 / 复制 | GET `/judge/cases` | → Case[]（输入、预期分开） | — | — | E2E-02 |
 | 单题实测 / 批量重测 | POST `/judge/runs`、POST `/judge/runs/batch`、GET `/judge/runs` | `{caseId}` → JudgeRun（原始事实、步骤、耗时、产物、判定依据） | judge_runs, jobs, files | 失败可重试；无法执行写明原因 | E2E-02；V `test_all_eight_cases_verdicts` `test_batch_queues_once` |
 | 人工复核 | POST `/judge/runs/:id/manual` | `{verdict,reviewer,notes}` → JudgeRun | judge_runs | 422 | E2E-02；V `test_manual_verdict_report_and_exports` |
+| SAIG · 校验连通（免费） | GET `/ai/status?probe=true` | → 状态（未配置 / 已配置未实测 / 真实可用 / 上游故障）、模型名、本环境调用次数、`/models` 结果 | — | 6 次/分 | A `test_status_*`；REAL `test_01_models_listed` |
+| SAIG · 连通自检「只回复 SAIG OK」 | POST `/ai/ping` | → `{ok, reply, model, requestId, saigRequestId, upstreamRequestId, latencyMs}` | ai_calls | 3 次/分/会话、30 次/时；401/403/超时可读错误 | A `test_ping_*`；REAL-01（浏览器）、REAL `test_02_ping_saig_ok` |
 | 导入评委新材料 | POST `/judge/import` | briefs / specs JSON → 新用例 X-xx | judge_runs | 422 逐条 | V `test_import_blind_brief_and_run_it` |
 | 导出报告 JSON / CSV / 可打印 | GET `/judge/report?format=` | → 报告（含「示例判定不是老师打分」） | — | — | E2E-02 |

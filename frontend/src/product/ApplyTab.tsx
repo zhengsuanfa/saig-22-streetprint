@@ -1,13 +1,18 @@
 import { AlignCenterVertical, ArrowLeft, ArrowRight, Frame, RefreshCw, ShoppingBag, SlidersHorizontal, Square, Undo2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, errText } from '../api/client'
 import type { Placement } from '../api/types'
+import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { toast } from '../ui/toast'
 import { place, PRODUCTS, shortName } from './geometry'
 import { ProductMock } from './Mockups'
 import { PrintBox } from './PrintBox'
+import { usePrefersReducedMotion, webglAvailable } from './motion'
 import { useWidth } from './useWidth'
 import { provenance, useApp } from './ProductApp'
+
+// three.js lives only in this lazily loaded chunk: it is fetched when someone opens the 3D view, never on first paint.
+const Mockup3D = lazy(() => import('./Mockup3D'))
 
 const ICONS: Record<string, JSX.Element> = { postcard: <Frame size={28} />, 'tote-print': <ShoppingBag size={28} />, magnet: <Square size={28} /> }
 
@@ -18,6 +23,8 @@ export default function ApplyTab() {
   const serverP = placements.find((p) => p.slot === slot && p.product === product) || null
   const [local, setLocal] = useState<Placement | null>(serverP)
   const [saving, setSaving] = useState(false)
+  const [ease, setEase] = useState(false) // animate the artwork only for button moves (居中/撤销/重置), never while dragging
+  const reduced = usePrefersReducedMotion()
   const [wrapRef, wrapW] = useWidth<HTMLDivElement>()
   const timer = useRef<number | null>(null)
   const pendingPatch = useRef<Record<string, unknown>>({})
@@ -47,6 +54,7 @@ export default function ApplyTab() {
 
   const change = (patch: Partial<Placement>, commit: 'now' | 'later' = 'later') => {
     if (!local) return
+    setEase(false)
     const next = { ...local, ...patch }
     if (next.masterW && next.masterH) next.geometry = place(next.spec, next.masterW, next.masterH, next.scaleX, next.scaleY, next.offsetXMm, next.offsetYMm)
     setLocal(next)
@@ -57,12 +65,15 @@ export default function ApplyTab() {
   }
 
   const act = async (fn: () => Promise<Placement>, msg: string) => {
+    setEase(true)
     try { const out = await fn(); verRef.current = { id: out.id, version: out.version }; setLocal(out); await reload({ quiet: true }); toast(msg) } catch (e) { toast(errText(e), 'bad') }
   }
 
   const designs = revision?.designs || []
   const prov = provenance(revision)
   const slotPlacements = placements.filter((p) => p.slot === slot)
+  const sceneItems = useMemo(() => slotPlacements.map((p) => (p.id === local?.id ? local : p)), [placements, slot, local]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pickProduct = useCallback((pr: string) => setParam('product', pr), [setParam])
   const readyCount = placements.filter((p) => p.geometry && p.master).length
   const g = local?.geometry
   const warn = useMemo(() => {
@@ -73,16 +84,20 @@ export default function ApplyTab() {
     return w
   }, [local, g])
 
+  const flat = local?.viewMode === 'flat'
+  const view3d = !flat && param('view') === '3d'
+  const glOk = useMemo(() => (view3d ? webglAvailable() : true), [view3d])
+
   if (!project) return null
   if (!revision || !placements.length) return <div className="work"><div className="card main" style={{ gridColumn: '1 / -1' }}><div className="empty">还没有可套用的图案。<button className="btn primary" onClick={() => go('create')}>去生成图案</button></div></div></div>
 
   const scalePct = local ? Math.round(local.scaleX * 100) : 100
-  const flat = local?.viewMode === 'flat'
 
   // drag to move (flat mode). Pixels → mm with the current px/mm.
   const k = local ? Math.min((wrapW - 80) / (local.spec.widthMm + 2 * local.spec.bleedMm), 520 / (local.spec.heightMm + 2 * local.spec.bleedMm)) : 1
   const onDrag = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!local) return
+    setEase(false)
     const start = { x: e.clientX, y: e.clientY, ox: local.offsetXMm, oy: local.offsetYMm }
     const el = e.currentTarget
     el.setPointerCapture(e.pointerId)
@@ -160,21 +175,31 @@ export default function ApplyTab() {
           <span className={`chip ${prov.cls}`}>{prov.text}</span>
           <div className="tools">
             <div className="seg" role="group" aria-label="预览方式">
-              <button aria-pressed={!flat} onClick={() => local && change({ viewMode: 'scene' }, 'now')}>实景</button>
+              <button aria-pressed={!flat && !view3d} onClick={() => { setParam('view', '2d'); if (local && flat) change({ viewMode: 'scene' }, 'now') }}>实景</button>
+              <button aria-pressed={view3d} title="三件商品的 3D 预览：同一图案与同一几何变换，仅预览" onClick={() => { setParam('view', '3d'); if (local && flat) change({ viewMode: 'scene' }, 'now') }}>3D</button>
               <button aria-pressed={flat} onClick={() => local && change({ viewMode: 'flat' }, 'now')}>平面</button>
             </div>
           </div>
         </div>
         <div ref={wrapRef} style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
           {!flat ? (
-            <div className="scene" aria-label="实景样机（仅预览，不进入生产稿）">
-              <SceneLayout items={slotPlacements.map((p) => (p.id === local?.id ? local : p))} width={wrapW} selected={product} onSelect={(pr) => setParam('product', pr)} />
-              <span className="chip gray" style={{ position: 'absolute', left: 14, bottom: 14 }}>实景样机仅用于预览，阴影/样机不会印入生产稿</span>
+            <div className={`scene${view3d && glOk ? ' is-3d' : ''}`} aria-label="实景样机（仅预览，不进入生产稿）" key={view3d ? '3d' : '2d'}>
+              {view3d && glOk ? (
+                <ErrorBoundary fallback={<><SceneLayout items={sceneItems} width={wrapW} selected={product} onSelect={pickProduct} /><span className="chip warn m3d-note" data-testid="m3d-fallback">3D 预览载入失败，已显示静态样机</span></>}>
+                  <Suspense fallback={<><SceneLayout items={sceneItems} width={wrapW} selected={product} onSelect={pickProduct} /><span className="chip gray m3d-note" data-testid="m3d-loading">正在载入 3D 预览…</span></>}>
+                    <Mockup3D items={sceneItems} selected={product} onSelect={pickProduct} reduced={reduced} />
+                  </Suspense>
+                </ErrorBoundary>
+              ) : (
+                <SceneLayout items={sceneItems} width={wrapW} selected={product} onSelect={pickProduct} />
+              )}
+              {view3d && !glOk && <span className="chip warn m3d-note" data-testid="m3d-fallback">此浏览器无法使用 WebGL，已显示静态样机</span>}
+              <span className="chip gray" style={{ position: 'absolute', left: 14, bottom: 14 }}>{view3d && glOk ? '3D 与实景样机仅用于预览，不会印入生产稿' : '实景样机仅用于预览，阴影/样机不会印入生产稿'}</span>
             </div>
           ) : local && (
             <>
               <div className="flatwrap">
-                <PrintBox spec={local.spec} geo={local.geometry} src={local.master?.url || local.thumb?.url} pxPerMm={k} guides regions={local.keyRegions} onPointerDown={onDrag} alt={`${local.slot} ${local.designName} 在 ${local.spec.label} 上的排版`} />
+                <PrintBox spec={local.spec} geo={local.geometry} src={local.master?.url || local.thumb?.url} pxPerMm={k} guides ease={ease} regions={local.keyRegions} onPointerDown={onDrag} alt={`${local.slot} ${local.designName} 在 ${local.spec.label} 上的排版`} />
               </div>
               <div className="legend"><span><i style={{ borderColor: '#d81f1f' }} />出血线</span><span><i style={{ borderColor: '#111' }} />裁切线</span><span><i style={{ borderColor: '#1d9a45', borderTopStyle: 'dashed' }} />安全线</span><span className="hint">拖动画面可移动图案</span></div>
             </>

@@ -321,7 +321,7 @@ export default function CreateTab() {
           </div>
         ) : (
           <div className={`designs ${view === 'list' ? 'list' : ''}`}>
-            {designs.map((d) => <DesignCard key={d.id} d={d} selected={sel?.id === d.id} list={view === 'list'} onSelect={() => setParam('slot', d.slot)} onFollow={follow} provider={d.activeVersion?.provider === 'saig' && saigOk ? 'saig' : provider} />)}
+            {designs.map((d, i) => <DesignCard key={d.id} index={i} d={d} selected={sel?.id === d.id} list={view === 'list'} onSelect={() => setParam('slot', d.slot)} onFollow={follow} provider={d.activeVersion?.provider === 'saig' && saigOk ? 'saig' : provider} />)}
           </div>
         )}
 
@@ -337,7 +337,7 @@ export default function CreateTab() {
   )
 }
 
-function DesignCard({ d, selected, list, onSelect, onFollow, provider }: { d: Design; selected: boolean; list: boolean; onSelect: () => void; onFollow: (jobId: string) => void; provider: string }) {
+function DesignCard({ d, index, selected, list, onSelect, onFollow, provider }: { d: Design; index: number; selected: boolean; list: boolean; onSelect: () => void; onFollow: (jobId: string) => void; provider: string }) {
   const { reload, genJob } = useApp()
   const [menu, setMenu] = useState(false)
   const [info, setInfo] = useState(false)
@@ -364,9 +364,9 @@ function DesignCard({ d, selected, list, onSelect, onFollow, provider }: { d: De
   }
 
   return (
-    <div className={`dcard ${selected ? 'sel' : ''}`} style={list ? { display: 'grid', gridTemplateColumns: '180px 1fr', gap: 18, alignItems: 'start' } : undefined}>
+    <div className={`dcard ${selected ? 'sel' : ''}`} style={{ ['--i' as string]: index, ...(list ? { display: 'grid', gridTemplateColumns: '180px 1fr', gap: 18, alignItems: 'start' } : {}) } as React.CSSProperties}>
       <button className="art" onClick={onSelect} aria-pressed={selected} aria-label={`选择方案 ${d.slot} ${d.name}`} style={list ? { aspectRatio: '1' } : undefined}>
-        {v?.thumb && <img src={v.thumb.url} alt={`${d.slot} ${d.name}：${v.promptSummary}`} />}
+        {v?.thumb && <img key={v.id} src={v.thumb.url} alt={`${d.slot} ${d.name}：${v.promptSummary}`} />}
         {pending && <div className="overlay"><div><div className="spinner" />{busyAll ? '生成中…' : '等待生成'}</div></div>}
         {failed && <div className="overlay" style={{ color: 'var(--bad)' }}><div>{v?.status === 'cancelled' ? '已取消' : '生成失败'}<br /><span className="hint">{v?.error?.message}</span></div></div>}
         {selected && <span className="check" aria-hidden="true"><Check size={18} /></span>}
