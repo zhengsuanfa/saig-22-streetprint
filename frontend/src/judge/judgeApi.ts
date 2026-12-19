@@ -1,5 +1,5 @@
 // Judge-page API wrappers. Public material is fetched without credentials so a stale/expired token never hides it.
-import { ApiError, apiUrl, request } from '../api/client'
+import { ApiError, apiUrl, request, STATIC_DEMO, staticGet } from '../api/client'
 import type { FileRef, Job, Readiness } from '../api/types'
 
 export interface Brief {
@@ -35,6 +35,7 @@ export interface BriefInput { theme: string; motifs?: string[]; preserveArchitec
 
 /** GET without Authorization (public judge material). Mirrors client.ts error shape. */
 export async function publicGet<T>(path: string, timeoutMs = 15000): Promise<T> {
+  if (STATIC_DEMO) return staticGet<T>(path)
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {

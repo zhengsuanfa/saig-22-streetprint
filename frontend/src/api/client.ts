@@ -6,6 +6,41 @@ import type {
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') || ''
 const SESSION_KEY = 'sp.session'
 
+// ---------------------------------------------------------------------------------------------------------------
+// Static demo build (VITE_STATIC_DEMO=1, used only for the public read-only site). The client then never contacts a
+// backend: GET requests are answered from snapshots under /demo/ that scripts/export_static_demo.py recorded from a
+// real local run; anything that would write data or call a model is refused with an explicit message. The default
+// build (local product, tests) does not include this path's behaviour: STATIC_DEMO is false there.
+export const STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === '1'
+export const STATIC_DEMO_NOTE = '线上为静态演示版：数据为预置演示数据，不调用模型，完整功能需本地运行（见 README）'
+interface DemoEntry { file: string; status: number }
+let demoIndex: Promise<Record<string, DemoEntry>> | null = null
+const loadDemoIndex = () => (demoIndex ??= fetch('/demo/manifest.json').then((r) => r.json()))
+
+async function staticRequest<T>(method: string, path: string, opts: { raw?: boolean } = {}): Promise<T> {
+  if (path.startsWith('/demo/')) {
+    const r = await fetch(path)
+    if (!r.ok) throw new ApiError(404, 'STATIC_DEMO_MISSING', '线上演示版未包含这个文件，本地运行可得（见 README）', null, '')
+    return (opts.raw ? await r.blob() : await r.json()) as T
+  }
+  const idx = await loadDemoIndex()
+  const e = idx[`${method} ${path}`] ?? idx[`${method} ${path.split('?')[0]}`]
+  if (!e) {
+    if (method !== 'GET') throw new ApiError(501, 'STATIC_DEMO', '线上静态演示版不支持这个操作（不写数据、不调用模型）；完整功能请本地运行（见 README）', null, '')
+    throw new ApiError(404, 'STATIC_DEMO_MISSING', '线上演示版没有预置这项数据，本地运行可得（见 README）', null, '')
+  }
+  const r = await fetch(`/demo/${e.file}`)
+  if (e.status >= 400) {
+    const p: any = await r.json().catch(() => null)
+    throw new ApiError(e.status, p?.error?.code || `HTTP_${e.status}`, `${p?.error?.message || '请求被拒绝'}（演示版重放本地真实运行时的响应）`, p?.error?.details, p?.error?.requestId || '')
+  }
+  if (e.status === 204) return undefined as T
+  return (opts.raw ? await r.blob() : await r.json()) as T
+}
+
+/** For callers that bypass request() (public judge material). */
+export const staticGet = <T,>(path: string) => staticRequest<T>('GET', path)
+
 export interface StoredSession { token: string; role: string; label: string; demoId?: string; projectId?: string }
 
 export class ApiError extends Error {
@@ -44,6 +79,7 @@ export function apiUrl(path: string): string {
 interface Opts { body?: unknown; timeoutMs?: number; headers?: Record<string, string>; signal?: AbortSignal; retries?: number; raw?: boolean; form?: FormData }
 
 export async function request<T>(method: string, path: string, opts: Opts = {}): Promise<T> {
+  if (STATIC_DEMO) return staticRequest<T>(method, path, opts)
   const { timeoutMs = 30000, retries = method === 'GET' ? 2 : 0 } = opts
   let attempt = 0
   // eslint-disable-next-line no-constant-condition
@@ -105,6 +141,11 @@ export function idemKey(): string {
 }
 
 export async function ensureSession(): Promise<StoredSession> {
+  if (STATIC_DEMO) {
+    const st = { token: 'static-demo', role: 'designer', label: '演示' }
+    if (getSession()?.token !== st.token) setSession(st)
+    return st
+  }
   const s = getSession()
   if (s?.token) {
     try {

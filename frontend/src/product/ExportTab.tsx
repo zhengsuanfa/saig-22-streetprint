@@ -1,6 +1,6 @@
 import { CheckSquare, Download, FileText, FolderOpen, History, Lock, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError, downloadFile, errText, waitJob } from '../api/client'
+import { api, ApiError, downloadFile, errText, STATIC_DEMO, waitJob } from '../api/client'
 import type { BlockedItem, ExportRec, Job } from '../api/types'
 import { Dialog } from '../ui/Dialog'
 import { toast } from '../ui/toast'
@@ -152,6 +152,7 @@ export default function ExportTab() {
         <button className="btn ghost" onClick={() => start('proof')} title="同样 9 份 PDF 与校验稿，目录与说明标明「校验包（非正式出稿）」，供印厂/复核人核对，不能当正式打样稿">导出校验包（非正式出稿）</button>
         <button className="btn primary" onClick={() => setBlocked(null)}>知道了</button></>}>
         <div className="banner bad"><span className="grow">{blocked?.length} 件未通过预检，未生成任何生产文件。按下表逐项处理后再导出（可先下载单件校对稿核对）。</span></div>
+        {STATIC_DEMO && <p className="muted" style={{ margin: '8px 0' }}>线上静态演示版：这里重放的是本地真实运行时服务端返回的 409 拒绝（演示版重放本地真实运行时的响应），不是线上实时判断。</p>}
         <table className="tbl">
           <thead><tr><th>方案</th><th>品类</th><th>问题</th><th></th></tr></thead>
           <tbody>

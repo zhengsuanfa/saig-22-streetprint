@@ -1,0 +1,18 @@
+# Public read-only static demo only (frontend/dist-static, built locally by scripts/build-static-demo.sh and uploaded
+# with `netlify deploy --dir dist-static`). No build on Netlify, no functions, no environment variables.
+[[redirects]]
+  from = "/demo/*"
+  to = "/demo/not-included.json"
+  status = 404
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "same-origin"
+    X-Frame-Options = "SAMEORIGIN"

@@ -172,3 +172,38 @@ VIDEO_AI_PROJECT=prj_… scripts/sp video   # 评委演示视频：豆包旁白 
 - 把运行时升级到 Python 3.11+，再升级 pillow 13、python-multipart、starlette 1.x、anyio；
 - 迁移到 vite 8 与 react-router 7；
 - 然后重新审计、全量回归。
+
+## 9. 线上静态演示版（只读）
+
+这是一个公开的只读演示站，用来给没有本地环境的人浏览。它不是产品本身，产品需要在本地运行。
+
+**线上版本的行为：**
+- 构建时打开开关 `VITE_STATIC_DEMO=1`。前端不连接任何后端，只读取 `/demo/` 下的预置快照。
+- 每页顶部有固定横幅：「线上为静态演示版：数据为预置演示数据，不调用模型，完整功能需本地运行（见 README）」。
+- 本地默认构建（`dist/`）和 `scripts/sp test` 的行为不变。
+
+| 线上能看到的（预置快照） | 只有本地运行才有 |
+| --- | --- |
+| 「咸安坊」三套 SAIG AI 方案，带「AI 生成」标识，以及生成记录（模型、seed、上游请求 ID、自检结论） | 新建项目、生成或重试方案（程序生成与 SAIG） |
+| 商品套用页，含 9 个品类与方案组合的预览，以及 3D 预览 | 改缩放、位移、锁定等写操作（线上会明确提示「演示版不支持」） |
+| 印刷检查页、预检结果：建筑原貌待人工复核 | 生成校对稿、重新预检 |
+| 素材来源表与凭证 | 上传素材、补证据、原貌复核 |
+| 打样导出：正式导出被拒的 409，重放的是本地真实运行时的拒绝，并逐件列出原因 | 实际导出、下载约 98 MB 的打样 ZIP |
+| 评委专页：题面、状态快照、8 题、测试材料下载 | 加载演示、单题实测、批量重测、报告导出 |
+
+**快照怎么来的：** 由真实 Chrome 打开本地开发栈上的真实页面录制，不手写数据。总量约 40 MB。
+- 印刷母版（每张 11–12 MB）只放缩小的显示预览；下载原图时提示「本地运行可得」。
+- 体积超出预算的 PDF 和 ZIP 同样只提示本地可得，不会把首页内容冒充成文件。
+
+**重新生成与检查：**
+
+```bash
+.venv/bin/python scripts/video/with_viewer_token.py prj_9464211543554ffc -- node scripts/capture-static-demo.mjs  # 需开发栈
+.venv/bin/python scripts/static_demo_previews.py
+cd frontend && scripts/build-static-demo.sh                                   # → frontend/dist-static/（不入库）
+STATIC_BASE=<地址> npx playwright test -c playwright.static.config.ts          # 1440 / 390 两个宽度
+```
+
+**部署方式：** 只用 Netlify CLI 上传本地已经构建好的目录。
+- 不在 Netlify 上构建，不建 Functions，不设环境变量。
+- `frontend/netlify.toml` 和 `dist-static/_redirects` 只写 SPA 回退：未打包的 `/demo/*` 返回 404，不会退回首页。

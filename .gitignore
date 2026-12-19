@@ -28,3 +28,10 @@ frontend/test-results-real/
 frontend/test-results-video/
 # 评委演示视频：mp4 体积大，不入库（用 scripts/sp video 重新生成；index.json 记录时长与 SHA-256）
 evidence/video/*.mp4
+
+# 静态演示（公开只读站）：快照与构建产物不入库，可由脚本重新生成
+frontend/static-demo/
+frontend/dist-static/
+.netlify/
+frontend/.netlify/
+frontend/test-results-static/
