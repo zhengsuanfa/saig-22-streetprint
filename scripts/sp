@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# 街印 StreetPrint 一键脚本：init | start | stop | status | reset-demo | test | test-real | clean-test
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+export PATH="$HOME/.local/node/bin:$PATH"
+PY="$ROOT/.venv/bin/python"
+FONT="$ROOT/backend/assets/fonts/ZCOOLXiaoWei-Regular.ttf"
+FONT_URL="https://raw.githubusercontent.com/google/fonts/main/ofl/zcoolxiaowei/ZCOOLXiaoWei-Regular.ttf"
+FONT_SHA="a42b620140f493db42f741351dfbf343c0936d58588ee8004b8b2a218d997ff1"
+
+env_of() { # $1 = dev|test -> exports env vars for that isolated environment
+  if [ "$1" = test ]; then
+    export STREETPRINT_ENV=test STREETPRINT_PORT=9122 STREETPRINT_DATA_DIR="$ROOT/var/test" FRONT_PORT=6122 STREETPRINT_IGNORE_DOTENV=1
+  else
+    export STREETPRINT_ENV=dev STREETPRINT_PORT=8122 STREETPRINT_DATA_DIR="$ROOT/var/dev" FRONT_PORT=5122
+  fi
+  export RUN_DIR="$STREETPRINT_DATA_DIR/run" LOG_DIR="$STREETPRINT_DATA_DIR/logs"
+  mkdir -p "$RUN_DIR" "$LOG_DIR"
+}
+
+check_font() { [ -f "$FONT" ] && [ "$(shasum -a 256 "$FONT" | cut -d' ' -f1)" = "$FONT_SHA" ]; }
+
+cmd_init() {
+  echo "== Python 虚拟环境（系统 python3 $(python3 --version 2>&1 | cut -d' ' -f2)）"
+  [ -x "$PY" ] || python3 -m venv .venv
+  .venv/bin/pip install -q --upgrade pip
+  .venv/bin/pip install -q -r backend/requirements.lock
+  echo "== 字体（ZCOOL XiaoWei，SIL OFL 1.1，约 6.3 MB）"
+  if ! check_font; then mkdir -p "$(dirname "$FONT")"; curl -fsSL -o "$FONT" "$FONT_URL"; fi
+  check_font || { echo "字体校验失败" >&2; exit 2; }
+  echo "== 前端依赖（npm ci，按 package-lock.json）"
+  (cd frontend && npm ci --no-audit --no-fund --loglevel=error)
+  echo "== 开发库迁移与样本库"
+  env_of dev; (cd backend && "$PY" -m app.seed)
+  [ -f .env ] || { cp .env.example .env; echo "已从 .env.example 生成 .env（SAIG 变量留空 = 未配置）"; }
+  echo "完成。下一步：scripts/sp start"
+}
+
+wait_http() { # url, seconds
+  for _ in $(seq 1 "$2"); do curl -fs "$1" >/dev/null 2>&1 && return 0; sleep 1; done; return 1
+}
+
+start_env() { # dev|test
+  env_of "$1"
+  (cd backend && "$PY" -m app.seed >/dev/null)
+  if [ -f "$RUN_DIR/api.pid" ] && kill -0 "$(cat "$RUN_DIR/api.pid")" 2>/dev/null; then echo "[$1] 已在运行"; return 0; fi
+  (cd backend && nohup "$PY" -m uvicorn app.main:app --host 127.0.0.1 --port "$STREETPRINT_PORT" >"$LOG_DIR/api.log" 2>&1 & echo $! >"$RUN_DIR/api.pid")
+  (cd backend && nohup "$PY" -m app.worker >"$LOG_DIR/worker.log" 2>&1 & echo $! >"$RUN_DIR/worker.pid")
+  if [ "$1" = test ]; then
+    (cd frontend && VITE_API_TARGET="http://127.0.0.1:$STREETPRINT_PORT" npx vite build --logLevel error >/dev/null && \
+      VITE_API_TARGET="http://127.0.0.1:$STREETPRINT_PORT" nohup npx vite preview --host 127.0.0.1 --port "$FRONT_PORT" --strictPort >"$LOG_DIR/web.log" 2>&1 & echo $! >"$RUN_DIR/web.pid")
+  else
+    (cd frontend && VITE_API_TARGET="http://127.0.0.1:$STREETPRINT_PORT" nohup npx vite --host 127.0.0.1 --port "$FRONT_PORT" --strictPort >"$LOG_DIR/web.log" 2>&1 & echo $! >"$RUN_DIR/web.pid")
+  fi
+  wait_http "http://127.0.0.1:$STREETPRINT_PORT/api/v1/health" 40 || { echo "后端未启动，见 $LOG_DIR/api.log" >&2; exit 1; }
+  wait_http "http://127.0.0.1:$FRONT_PORT/" 90 || { echo "前端未启动，见 $LOG_DIR/web.log" >&2; exit 1; }
+  sleep 2
+  echo "[$1] 产品 http://127.0.0.1:$FRONT_PORT/   评委 http://127.0.0.1:$FRONT_PORT/judge   API http://127.0.0.1:$STREETPRINT_PORT/api/v1/docs"
+}
+
+stop_env() {
+  env_of "$1"
+  for n in web worker api; do
+    f="$RUN_DIR/$n.pid"
+    if [ -f "$f" ]; then
+      pid="$(cat "$f")"
+      pkill -TERM -P "$pid" 2>/dev/null || true
+      kill -TERM "$pid" 2>/dev/null || true
+      rm -f "$f"
+    fi
+  done
+  echo "[$1] 已停止"
+}
+
+cmd_status() {
+  for e in dev test; do
+    env_of "$e"
+    printf "[%s] " "$e"; curl -s "http://127.0.0.1:$STREETPRINT_PORT/api/v1/ready" || echo "未运行"; echo
+  done
+}
+
+cmd_reset_demo() {
+  env_of dev
+  (cd backend && "$PY" -m app.admin reset-demos)
+}
+
+cmd_test() {
+  set +e
+  mkdir -p "$ROOT/evidence/test-runs"
+  STAMP="$(date +%Y%m%d-%H%M%S)"
+  OUT="$ROOT/evidence/test-runs/$STAMP"
+  mkdir -p "$OUT"
+  echo "== 0 静态交接检查"; python3 tests/verify.py | tee "$OUT/00-static.txt"; s0=${PIPESTATUS[0]}
+  echo "== 1–3 单元 / 集成 / API 契约（pytest，隔离测试库）"
+  env_of test
+  rm -rf "$ROOT/var/test-pytest"
+  (cd backend && STREETPRINT_DATA_DIR="$ROOT/var/test-pytest" "$PY" -m pytest -q -p no:cacheprovider --junitxml="$OUT/pytest.xml" tests 2>&1 | tee "$OUT/01-pytest.txt"); s1=${PIPESTATUS[0]}
+  echo "== 4 浏览器端到端（Playwright + 本机 Chrome，测试端口 6122/9122）"
+  stop_env test >/dev/null; rm -rf "$ROOT/var/test"; start_env test
+  (cd frontend && E2E_BASE="http://127.0.0.1:6122" E2E_OUT="$OUT" npx playwright test --reporter=list,json 2>&1 | tee "$OUT/04-e2e.txt"); s4=${PIPESTATUS[0]}
+  [ -f frontend/test-results/.last-run.json ] && cp frontend/test-results/.last-run.json "$OUT/04-e2e-last-run.json"
+  stop_env test >/dev/null
+  echo "== 结果：static=$s0 pytest=$s1 e2e=$s4 （0=通过）  日志：$OUT"
+  [ "$s0$s1$s4" = "000" ]
+}
+
+cmd_test_real() {
+  env_of dev
+  (cd backend && "$PY" -m pytest -q -p no:cacheprovider -m real tests_real 2>&1) || true
+}
+
+case "${1:-help}" in
+  init) cmd_init ;;
+  start) start_env dev ;;
+  stop) stop_env dev ;;
+  status) cmd_status ;;
+  reset-demo) cmd_reset_demo ;;
+  test) cmd_test ;;
+  test-real) cmd_test_real ;;
+  start-test) start_env test ;;
+  stop-test) stop_env test ;;
+  clean-test) stop_env test; rm -rf "$ROOT/var/test" "$ROOT/var/test-pytest"; echo "已清除测试数据" ;;
+  *) echo "用法: scripts/sp {init|start|stop|status|reset-demo|test|test-real|start-test|stop-test|clean-test}" ;;
+esac

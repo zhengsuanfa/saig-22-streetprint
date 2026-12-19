@@ -1,0 +1,108 @@
+"""Runtime configuration. Reads process env, then the repo-root .env (gitignored).
+
+Secrets are never logged or returned by any endpoint; only "configured / not configured" is exposed.
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BACKEND_ROOT = REPO_ROOT / "backend"
+FIXTURES_DIR = REPO_ROOT / "docs" / "fixtures"
+FONT_PATH = BACKEND_ROOT / "assets" / "fonts" / "ZCOOLXiaoWei-Regular.ttf"
+FONT_SHA256 = "a42b620140f493db42f741351dfbf343c0936d58588ee8004b8b2a218d997ff1"
+APP_VERSION = "0.1.0"
+
+
+def _read_dotenv(path: Path) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    if not path.is_file():
+        return out
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        out[k.strip()] = v.strip().strip('"').strip("'")
+    return out
+
+
+@dataclass
+class Settings:
+    env: str
+    host: str
+    port: int
+    data_dir: Path
+    admin_token: str
+    cors_origins: List[str]
+    saig_base_url: str
+    saig_api_key: str
+    saig_image_model: str
+    saig_image_size: str
+    saig_timeout_s: float
+    allow_judge_ai: bool
+    master_px: int = 3600
+    extra: Dict[str, str] = field(default_factory=dict)
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "streetprint.db"
+
+    @property
+    def database_url(self) -> str:
+        return f"sqlite:///{self.db_path}"
+
+    @property
+    def files_dir(self) -> Path:
+        return self.data_dir / "files"
+
+    @property
+    def tmp_dir(self) -> Path:
+        return self.data_dir / "tmp"
+
+    @property
+    def saig_configured(self) -> bool:
+        return bool(self.saig_base_url and self.saig_api_key and self.saig_image_model)
+
+    @property
+    def is_test(self) -> bool:
+        return self.env == "test"
+
+
+def load_settings() -> Settings:
+    file_env = {} if os.environ.get("STREETPRINT_IGNORE_DOTENV") == "1" else _read_dotenv(REPO_ROOT / ".env")
+
+    def get(name: str, default: str = "") -> str:
+        if name in os.environ:
+            return os.environ[name]
+        return file_env.get(name, default)
+
+    env = get("STREETPRINT_ENV", "dev")
+    default_port = "9122" if env == "test" else "8122"
+    data_dir = Path(get("STREETPRINT_DATA_DIR", f"var/{env}"))
+    if not data_dir.is_absolute():
+        data_dir = REPO_ROOT / data_dir
+    s = Settings(
+        env=env,
+        host=get("STREETPRINT_HOST", "127.0.0.1"),
+        port=int(get("STREETPRINT_PORT", default_port)),
+        data_dir=data_dir,
+        admin_token=get("STREETPRINT_ADMIN_TOKEN", ""),
+        cors_origins=[o.strip() for o in get("STREETPRINT_CORS_ORIGINS", "http://127.0.0.1:5122,http://127.0.0.1:6122").split(",") if o.strip()],
+        saig_base_url=get("SAIG_BASE_URL", "").rstrip("/"),
+        saig_api_key=get("SAIG_API_KEY", ""),
+        saig_image_model=get("SAIG_IMAGE_MODEL", "qwen-image-2.0"),
+        saig_image_size=get("SAIG_IMAGE_SIZE", "1328x1328"),
+        saig_timeout_s=float(get("SAIG_TIMEOUT_S", "60")),
+        allow_judge_ai=get("STREETPRINT_ALLOW_JUDGE_AI", "0") == "1",
+        master_px=int(get("STREETPRINT_MASTER_PX", "3600")),
+    )
+    for d in (s.data_dir, s.files_dir, s.tmp_dir):
+        d.mkdir(parents=True, exist_ok=True)
+    return s
+
+
+settings = load_settings()
