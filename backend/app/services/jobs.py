@@ -10,7 +10,9 @@ from sqlalchemy.orm import Session
 
 from ..models import Job, new_id, now
 
-LEASE_SECONDS = 45
+import os as _os
+
+LEASE_SECONDS = int(_os.environ.get("STREETPRINT_LEASE_SECONDS", "45"))
 BACKOFF_BASE = 1.5
 BACKOFF_CAP = 30.0
 ACTIVE = ("queued", "running")
