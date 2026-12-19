@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-Provider = Literal["procedural", "saig", "test-stub"]
+Provider = Literal["procedural", "saig", "volc", "test-stub"]
 Simulate = Optional[Literal["upstream_timeout_once", "upstream_timeout_always"]]
 
 

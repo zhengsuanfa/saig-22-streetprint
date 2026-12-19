@@ -192,12 +192,13 @@ export default function CreateTab() {
   const saig = ready?.providers?.saig
   const saigOk = !STATIC_DEMO && saig?.state === 'configured' // the static site never calls the model, whatever the snapshot said
   const stubOk = !!ready?.providers?.['test-stub'] // test environment only (the server lists it nowhere else)
-  const aiProvider = provider === 'saig' || provider === 'test-stub'
-  const volcOk = ready?.providers?.volc?.state === 'configured'
+  const aiProvider = provider === 'saig' || provider === 'volc' || provider === 'test-stub'
+  const volcOk = !STATIC_DEMO && ready?.providers?.volc?.state === 'configured'
   const aiAllowed = me?.role !== 'judge' || !!saig?.judgeAllowed
   useEffect(() => {
-    if (!providerTouched) setProvider(saigOk && aiAllowed ? 'saig' : 'procedural')
-  }, [saigOk, aiAllowed, providerTouched])
+    // SAIG stays the default (the original); 火山方舟 is an added option, picked when SAIG is not configured
+    if (!providerTouched) setProvider(!aiAllowed ? 'procedural' : saigOk ? 'saig' : volcOk ? 'volc' : 'procedural')
+  }, [saigOk, volcOk, aiAllowed, providerTouched])
   const volcModel = ready?.providers?.volc?.model || ''
   const customPrompts = (): Partial<Record<Slot, string>> => {
     const out: Partial<Record<Slot, string>> = {}
@@ -330,11 +331,13 @@ export default function CreateTab() {
           <select id="provider" className="input select" value={provider} onChange={(e) => { setProvider(e.target.value); setProviderTouched(true) }}>
             <option value="procedural">本地程序化生成（非 AI · 降级/可选 · 免费 · 可复现）</option>
             <option value="saig" disabled={!saigOk || !aiAllowed}>SAIG AI 生成（{STATIC_DEMO ? '线上演示版不可用，请本地运行' : saigOk && !aiAllowed ? '评委演示会话未开放收费 AI' : saigOk ? `${saig?.model} · ${saig?.healthLabel || '已配置'}` : '未配置'}）</option>
+            {volcOk && <option value="volc" disabled={!aiAllowed}>火山方舟 AI 生成（{aiAllowed ? `${volcModel} · 已配置` : '评委演示会话未开放收费 AI'}）</option>}
             {stubOk && <option value="test-stub">测试桩（仅测试环境，模拟 AI 标识链路）</option>}
           </select>
           {STATIC_DEMO && <div className="hint" style={{ marginTop: 6 }} data-testid="static-no-ai">线上演示版不调用模型：SAIG AI 生成、提示词查看与修改请本地运行（见 README）。</div>}
           {saigOk && !aiAllowed && <div className="hint" style={{ marginTop: 6 }} data-testid="judge-no-ai">评委演示会话未开放收费 AI（服务端 STREETPRINT_ALLOW_JUDGE_AI=0），默认用本地程序生成，结果标注「程序生成 · 非 AI」。</div>}
           {!saigOk && !STATIC_DEMO && <div className="hint" style={{ marginTop: 6 }}>AI 网关未配置（需 {(saig?.env || ['SAIG_BASE_URL', 'SAIG_API_KEY']).join('、')}），不会伪装成 AI 结果。</div>}
+          {volcOk && provider === 'volc' && <div className="hint" style={{ marginTop: 6 }} data-testid="ai-cost-volc">火山方舟 {volcModel}：每套 1 次图像调用，三套约 3 次，按火山方舟计费；不做 SAIG 视觉自检。火山方舟出图失败（限流、无额度等）时自动改用 SAIG，版本记录会注明。结果在印面与来源表标注「AI 生成」；涉及真实建筑仍须人工原貌复核。</div>}
           {saigOk && provider === 'saig' && <div className="hint" style={{ marginTop: 6 }} data-testid="ai-cost">AI 生成：每套 1 次图像调用 + 1 次视觉自检（辅助），三套约 6 次，按网关计费。{volcOk ? `SAIG 限流、无额度或不可用时，自动改用火山方舟 ${volcModel} 出图（另按火山方舟计费，版本记录会注明）。` : ''}结果在印面与来源表标注「AI 生成」；涉及真实建筑仍须人工原貌复核。</div>}
           {saig?.health === 'upstream_error' && <div className="hint bad-text" style={{ marginTop: 6 }}>SAIG 最近一次调用失败：{saig.lastError?.message}</div>}
 
@@ -413,7 +416,7 @@ export default function CreateTab() {
           </div>
         ) : (
           <div className={`designs ${view === 'list' ? 'list' : ''}`}>
-            {designs.map((d, i) => <DesignCard key={d.id} index={i} d={d} selected={sel?.id === d.id} list={view === 'list'} onSelect={() => setParam('slot', d.slot)} onFollow={follow} provider={(d.activeVersion?.provider === 'saig' || d.activeVersion?.provider === 'volc') && saigOk ? 'saig' : provider} />)}
+            {designs.map((d, i) => <DesignCard key={d.id} index={i} d={d} selected={sel?.id === d.id} list={view === 'list'} onSelect={() => setParam('slot', d.slot)} onFollow={follow} provider={d.activeVersion?.provider === 'volc' && volcOk ? 'volc' : d.activeVersion?.provider === 'saig' && saigOk ? 'saig' : provider} />)}
           </div>
         )}
 
@@ -503,7 +506,7 @@ function DesignCard({ d, index, selected, list, onSelect, onFollow, provider }: 
                   <tr><th>原貌审核</th><td>{x.review ? `${x.review.statusLabel}${x.review.reviewer ? ` · ${x.review.reviewer}` : ''}` : '不涉及'}</td></tr>
                   {x.master && <tr><th>母版 SHA-256</th><td className="mono">{x.master.sha256}</td></tr>}
                   {x.aiMeta && <tr><th>AI 原图</th><td className="mono">{x.aiMeta.rawPx?.join('×')} px · {x.aiMeta.model} · 未放大，{x.aiMeta.layout === 'lattice_repeat' ? '3×3 平移重复' : '居中合成'}为 {x.aiMeta.masterPx} px 母版<br />SHA-256 {x.aiMeta.rawSha256}</td></tr>}
-                  {x.aiMeta?.fallback && <tr data-testid="fallback-row"><th>出图服务</th><td>{providerName(x.provider)} · {x.aiMeta.model}：SAIG {FALLBACK_REASON[x.aiMeta.fallback.reason] || x.aiMeta.fallback.reason}{x.aiMeta.fallback.httpStatus ? `（HTTP ${x.aiMeta.fallback.httpStatus}）` : ''}，自动改用；未向火山方舟发送 seed</td></tr>}
+                  {x.aiMeta?.fallback && <tr data-testid="fallback-row"><th>出图服务</th><td>{providerName(x.provider)} · {x.aiMeta.model}：{x.aiMeta.fallback.from === 'volc' ? '火山方舟' : 'SAIG'} {FALLBACK_REASON[x.aiMeta.fallback.reason] || x.aiMeta.fallback.reason}{x.aiMeta.fallback.httpStatus ? `（HTTP ${x.aiMeta.fallback.httpStatus}）` : ''}，自动改用{x.provider === 'volc' ? '；未向火山方舟发送 seed' : ''}</td></tr>}
                   {x.aiMeta && <tr><th>上游请求 ID</th><td className="mono">{x.aiMeta.upstreamRequestId || '—'}（{x.aiMeta.latencyMs} ms）</td></tr>}
                   {x.aiMeta?.visionCheck && <tr><th>视觉自检（辅助）</th><td>{({ clear: '未发现文字/截断', flagged: `提示：${(x.aiMeta.visionCheck.flags || []).join('、')}`, error: `未完成：${x.aiMeta.visionCheck.message || ''}`, off: '未开启' } as Record<string, string>)[x.aiMeta.visionCheck.status] || x.aiMeta.visionCheck.status}{x.aiMeta.visionCheck.note ? ` · ${x.aiMeta.visionCheck.note}` : ''} · 不替代人工复核</td></tr>}
                 </tbody>

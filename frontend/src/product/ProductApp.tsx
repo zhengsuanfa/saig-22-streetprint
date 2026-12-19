@@ -291,7 +291,7 @@ function HistoryDialog({ open, onClose, onChanged }: { open: boolean; onClose: (
         <div key={r.id} className="row" style={{ borderBottom: '1px solid var(--line)', padding: '12px 0', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ minWidth: 220 }}>
             <b className="serif" style={{ fontSize: 18 }}>第 {r.number} 轮 · {String(r.params.theme || '')}</b>
-            <div className="hint">{new Date(r.createdAt).toLocaleString()} · {r.isSample ? '样本（预生成）' : r.provider === 'procedural' ? (r.params?.providerNote ? '程序生成（降级：SAIG 不可用）' : '程序生成') : r.provider === 'saig' ? 'AI 生成（SAIG，失败时火山方舟）' : providerName(r.provider)} · {r.status}</div>
+            <div className="hint">{new Date(r.createdAt).toLocaleString()} · {r.isSample ? '样本（预生成）' : r.provider === 'procedural' ? (r.params?.providerNote ? '程序生成（降级：SAIG 不可用）' : '程序生成') : r.provider === 'saig' || r.provider === 'volc' ? `AI 生成（${providerName(r.provider)}）` : providerName(r.provider)} · {r.status}</div>
             <div className="hint mono">{r.id}</div>
           </div>
           <div className="row" style={{ gap: 8 }}>

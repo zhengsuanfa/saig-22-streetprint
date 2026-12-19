@@ -3,7 +3,7 @@
 const NAMES: Record<string, string> = {
   procedural: '本地程序化（非 AI）',
   saig: 'SAIG',
-  volc: '火山方舟（SAIG 备用）',
+  volc: '火山方舟',
   'test-stub': '测试桩',
 }
 

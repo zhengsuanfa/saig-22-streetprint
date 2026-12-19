@@ -47,6 +47,9 @@ class ProviderResult:
     meta: Dict = field(default_factory=dict)
 
 
+AI_ORDER = ("saig", "volc")  # default AI image service when the request names none: SAIG (the original), else 火山方舟
+
+
 def provider_status() -> Dict[str, Dict]:
     st = saig.status_public()
     usable = st["state"] in ("configured", "available", "upstream_error")
@@ -164,42 +167,53 @@ def _saig_failure(e: saig.SaigError) -> Exception:
     return FatalError(e.code, e.message, details=e.as_details())
 
 
-def run_saig(slot: str, prompt: str, seed: int, ctx: Optional[saig.CallCtx] = None) -> ProviderResult:
-    """Real AI path: SAIG text-to-image -> honest composition (no upscaling) -> advisory vision self-check.
+def _draw(name: str, prompt: str, seed: int, ctx: saig.CallCtx, suffix: str = "") -> saig.ImageResult:
+    c = saig.CallCtx(purpose=ctx.purpose, owner_id=ctx.owner_id, project_id=ctx.project_id, job_id=ctx.job_id, request_id=ctx.request_id + suffix)
+    return saig.image(prompt, ctx=c, seed=seed) if name == "saig" else volc.image(prompt, ctx=c)
 
-    When SAIG cannot draw (rate limit / no quota / credentials / upstream / timeout / network) and the Volcano Ark key
-    is configured, the same prompt goes to Ark once. The version then says so: provider "volc", the Seedream model,
-    Ark's request ID, the SAIG error that caused the switch, and no seed (Ark is not sent one)."""
+
+def _usable(name: str) -> bool:
+    return volc.configured() if name == "volc" else saig.configured_state() == "configured" and settings.saig_image_configured
+
+
+def run_saig(slot: str, prompt: str, seed: int, ctx: Optional[saig.CallCtx] = None, primary: str = "saig") -> ProviderResult:
+    """Real AI path: text-to-image on the chosen service (SAIG or Volcano Ark) -> honest composition (no upscaling) ->
+    advisory vision self-check (SAIG only).
+
+    When the chosen service cannot draw (rate limit / no quota / credentials / upstream / timeout / network) and the
+    other one is configured, the same prompt goes to the other one once. The version then says so: provider = the
+    service that drew it, its model and request ID, and which service failed and why. Ark is not sent a seed."""
     ctx = ctx or saig.CallCtx(purpose=f"generate:{slot}")
+    other = "saig" if primary == "volc" else "volc"
+    names = {"saig": "SAIG", "volc": volc.LABEL}
     fallback: Optional[Dict] = None
-    service = "saig"
+    service = primary
     try:
-        res = saig.image(prompt, ctx=ctx, seed=seed)
+        res = _draw(primary, prompt, seed, ctx)
     except saig.SaigError as e:
-        if e.kind not in volc.FALLBACK_KINDS or not volc.configured():
+        if e.kind not in volc.FALLBACK_KINDS or not _usable(other):
             raise _saig_failure(e)
-        log.warning("saig image failed (%s), falling back to %s rid=%s", e.kind, volc.LABEL, ctx.request_id)
-        vctx = saig.CallCtx(purpose=f"generate:{slot}", owner_id=ctx.owner_id, project_id=ctx.project_id, job_id=ctx.job_id,
-                            request_id=ctx.request_id + "-volc")
+        log.warning("%s image failed (%s), falling back to %s rid=%s", primary, e.kind, other, ctx.request_id)
         try:
-            res = volc.image(prompt, ctx=vctx)
+            res = _draw(other, prompt, seed, ctx, suffix="-" + other)
         except saig.SaigError as e2:
-            msg = f"{e.message}；已自动改用{volc.LABEL}，也失败：{e2.message}"
+            msg = f"{e.message}；已自动改用{names[other]}，也失败：{e2.message}"
             if e.retryable or e2.retryable:
                 raise RetryableError(e.code, msg, delay_s=getattr(_saig_failure(e), "delay_s", None))
             raise FatalError(e.code, msg, details={**e.as_details(), "fallback": e2.as_details()})
-        service = "volc"
-        fallback = {"from": "saig", "reason": e.kind, "httpStatus": e.http_status, "saigMessage": e.message[:200],
+        service = other
+        fallback = {"from": primary, "reason": e.kind, "httpStatus": e.http_status, "saigMessage": e.message[:200],
                     "saigUpstreamRequestId": e.upstream_id}
     try:
         raw = Image.open(io.BytesIO(res.raw))
         raw.load()
     except Exception:
-        raise FatalError("UPSTREAM_BAD_RESPONSE", "SAIG 返回的不是可解码图像")
+        raise FatalError("UPSTREAM_BAD_RESPONSE", f"{names[service]} 返回的不是可解码图像")
     raw = raw.convert("RGB")
     comp = compose.compose(slot, raw, seed)
-    if fallback:  # SAIG just failed: do not spend another (probably failing) SAIG call on the advisory check
-        check = {"status": "off", "note": f"SAIG 出图失败（{fallback['reason']}），已改用{volc.LABEL}；未做 SAIG 视觉自检"}
+    if service != "saig":  # Ark drew it: the advisory check is a SAIG call; skip it (SAIG may be the one that just failed)
+        check = {"status": "off", "note": (f"SAIG 出图失败（{fallback['reason']}），已改用{volc.LABEL}" if fallback else f"{volc.LABEL}出图")
+                 + "；未做 SAIG 视觉自检"}
     else:
         vctx = saig.CallCtx(purpose=f"selfcheck:{slot}", owner_id=ctx.owner_id, project_id=ctx.project_id, job_id=ctx.job_id, request_id=ctx.request_id + "-v")
         check = vision_selfcheck(raw, vctx)

@@ -126,12 +126,17 @@ def judge_generation_mode() -> Dict:
     otherwise the procedural generator, and the run says why (never presented as AI)."""
     from .providers import provider_status
 
-    st = provider_status()["saig"]
-    if st["state"] != "configured":
-        return {"provider": "procedural", "ai": False, "reason": "SAIG 未配置：程序生成（非 AI）"}
+    from .providers import AI_ORDER
+
+    st = provider_status()
+    ai = [k for k in AI_ORDER if st[k]["state"] == "configured"]
+    if not ai:
+        return {"provider": "procedural", "ai": False, "reason": "AI 图像服务未配置：程序生成（非 AI）"}
     if not settings.allow_judge_ai:
         return {"provider": "procedural", "ai": False, "reason": "评委演示会话未开放收费 AI（STREETPRINT_ALLOW_JUDGE_AI=0）：程序生成（非 AI）"}
-    return {"provider": "saig", "ai": True, "reason": f"SAIG {st.get('model') or ''} 真实生成（失败时按服务端配置改用火山方舟）；元素由 AI 拆解"}
+    name = {"volc": "火山方舟", "saig": "SAIG"}[ai[0]]
+    brief = "元素由 SAIG 文本模型拆解" if st["saig"]["state"] == "configured" else "SAIG 未配置，元素用规则拆分"
+    return {"provider": ai[0], "ai": True, "reason": f"{name} {st[ai[0]].get('model') or ''} 真实生成（失败时改用另一家）；{brief}"}
 
 
 def _ai_motifs(r: Runner, theme: str, location: str, requirements: str) -> Tuple[Optional[List[str]], str]:

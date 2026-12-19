@@ -58,10 +58,11 @@ def scrub(text: Any) -> str:
 def status_public() -> Dict[str, Any]:
     on = configured()
     return {"state": "configured" if on else "unconfigured", "health": "configured" if on else "unconfigured",
-            "healthLabel": "已配置（SAIG 限流、无额度或不可用时自动启用）" if on else "未配置",
-            "label": f"{LABEL}图像（SAIG 的备用）", "model": settings.volc_image_model if on else "",
+            "healthLabel": "已配置（可选；SAIG 出图失败时也自动改用）" if on else "未配置",
+            "label": f"{LABEL}图像（Seedream）", "model": settings.volc_image_model if on else "",
             "env": ["VOLC_ARK_API_KEY", "VOLC_ARK_BASE_URL", "VOLC_ARK_IMAGE_MODEL"],
-            "cost": "按火山方舟计费：只在 SAIG 出图失败（限流 / 无额度 / 凭据或上游故障 / 超时）时，每套 1 次图像调用；不做 SAIG 视觉自检"}
+            "judgeAllowed": settings.allow_judge_ai,
+            "cost": "按火山方舟计费：选它时每套 1 次图像调用（不做 SAIG 视觉自检）；选 SAIG 时只在 SAIG 出图失败后改用"}
 
 
 def _fail(kind: str, msg: str, **kw) -> saig.SaigError:

@@ -20,7 +20,7 @@ from .sources import next_code
 from .storage import abs_path, save_bytes
 
 AI_LABEL_TEXT = "AI 生成"
-PROVIDER_LABEL = {"volc": "火山方舟，SAIG 不可用时自动改用"}  # others keep their id (saig / procedural / test-stub)
+PROVIDER_LABEL = {"volc": "火山方舟"}  # others keep their id (saig / procedural / test-stub)
 
 
 def _service_label(provider: str, gateway: bool = False) -> str:
@@ -208,10 +208,10 @@ def execute_generate_job(db: Session, job: Job) -> Dict:
         try:
             if provider == "procedural":
                 res = providers.run_procedural(design.slot, inp, settings.master_px)
-            elif provider == "saig":
+            elif provider in ("saig", "volc"):
                 ctx = providers.saig.CallCtx(purpose=f"generate:{design.slot}", owner_id=project.owner_id, project_id=project.id,
                                              job_id=job.id, request_id=f"{v.id}-a{job.attempts}")
-                res = providers.run_saig(design.slot, prompt, seed, ctx)
+                res = providers.run_saig(design.slot, prompt, seed, ctx, primary=provider)
             elif provider == "test-stub":
                 res = providers.run_test_stub(design.slot, inp, prompt, settings.master_px)
             else:

@@ -135,3 +135,32 @@ def test_generation_records_fallback_end_to_end(app_client, designer, gw):
     assert ready["providers"]["volc"]["state"] == "configured" and ready["providers"]["volc"]["model"] == VOLC_MODEL
     dump = json.dumps([rev, srcs, ready], ensure_ascii=False)
     assert VOLC_KEY not in dump and SAIG_KEY not in dump
+
+
+def test_volc_is_an_added_option_saig_stays_default(app_client, designer, gw, monkeypatch):
+    """火山方舟 can be chosen directly (provider volc): Ark draws, SAIG is not called, no SAIG vision check. If Ark cannot
+    draw, the same prompt goes to SAIG once and the version names SAIG and why. With no provider, SAIG stays the default."""
+    res = providers.run_saig("A", "江汉路 钟楼；画面无文字", 42, saig.CallCtx(purpose="generate:A", request_id="rq-vp-1"), primary="volc")
+    assert res.provider == "volc" and res.meta["ai_meta"]["fallback"] is None and gw["saig"] == []
+    assert res.meta["ai_meta"]["visionCheck"]["status"] == "off" and res.seed is None
+    # Ark refuses -> SAIG draws (fake SAIG answers 200 with an image here)
+    gw["volc_status"] = 429
+
+    def saig_ok(method, url, body, timeout):
+        gw["saig"].append({"url": url, "body": body})
+        if url.endswith("/images/generations"):
+            return httpx.Response(200, json={"model": "fake-image-1", "data": [{"b64_json": _png()}]}, headers={"x-request-id": "gw-ok"},
+                                  request=httpx.Request(method, url))
+        return httpx.Response(500, json={"error": "no chat here"}, request=httpx.Request(method, url))
+
+    saig.set_transport(saig_ok)
+    res2 = providers.run_saig("B", "p", 7, saig.CallCtx(purpose="generate:B", request_id="rq-vp-2"), primary="volc")
+    assert res2.provider == "saig" and res2.seed == 7 and res2.meta["ai_meta"]["fallback"]["from"] == "volc"
+    assert res2.meta["ai_meta"]["fallback"]["reason"] == "rate_limited"
+
+    proj = H.create_project(app_client, designer, "江汉路", ["钟楼"])
+    r = app_client.post(f"/api/v1/projects/{proj['id']}/generations", json={}, headers=designer)
+    assert r.status_code == 202 and r.json()["revision"]["provider"] == "saig"  # the original stays the default
+    app_client.post(f"/api/v1/jobs/{r.json()['job']['id']}/cancel", headers=designer)
+    monkeypatch.setattr(settings, "volc_api_key", "")
+    H.assert_error(app_client.post(f"/api/v1/projects/{proj['id']}/generations", json={"provider": "volc"}, headers=designer), 409, "PROVIDER_NOT_CONFIGURED")

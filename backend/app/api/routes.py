@@ -165,12 +165,13 @@ def _resolve_provider(p: Principal, requested: Optional[str]) -> Tuple[str, Opti
     procedural generator, with the reason written on the revision so it is never mistaken for AI output."""
     if requested:
         return requested, None
-    st = providers.provider_status()["saig"]
-    if st["state"] != "configured":
-        return "procedural", "SAIG 未配置：已改用本地程序生成（非 AI）"
+    st = providers.provider_status()
+    ai = [k for k in providers.AI_ORDER if st[k]["state"] == "configured"]  # SAIG first (the original); 火山方舟 is an added option
+    if not ai:
+        return "procedural", "AI 图像服务未配置（火山方舟 / SAIG）：已改用本地程序生成（非 AI）"
     if p.role == "judge" and not settings.allow_judge_ai:
         return "procedural", "评委演示会话未开放收费 AI（STREETPRINT_ALLOW_JUDGE_AI=0）：已改用本地程序生成（非 AI）"
-    return "saig", None
+    return ai[0], None
 
 
 def _check_provider(p: Principal, provider: str, simulate: Optional[str]) -> None:
@@ -179,7 +180,9 @@ def _check_provider(p: Principal, provider: str, simulate: Optional[str]) -> Non
         raise ApiError(422, "PROVIDER_NOT_AVAILABLE", f"生成服务 {provider} 在当前环境不可用")
     if provider == "saig" and st["saig"]["state"] != "configured":
         raise ApiError(409, "PROVIDER_NOT_CONFIGURED", "SAIG 图像网关未配置；可改用本地程序化生成，或查看已有样本", {"env": st["saig"]["env"]})
-    if provider == "saig" and p.role == "judge" and not settings.allow_judge_ai:
+    if provider == "volc" and st["volc"]["state"] != "configured":
+        raise ApiError(409, "PROVIDER_NOT_CONFIGURED", "火山方舟未配置（服务端缺 VOLC_ARK_API_KEY）；可改用 SAIG 或本地程序化生成", {"env": st["volc"]["env"]})
+    if provider in ("saig", "volc") and p.role == "judge" and not settings.allow_judge_ai:
         raise ApiError(403, "FORBIDDEN", "评委演示会话不调用收费 AI 生成（STREETPRINT_ALLOW_JUDGE_AI=0）")
     if simulate and not (p.role == "judge" or settings.is_test or p.is_admin):
         raise ApiError(403, "FORBIDDEN", "故障演练仅评委演示会话或测试环境可用")
