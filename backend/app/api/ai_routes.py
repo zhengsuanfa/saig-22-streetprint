@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Body, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -125,20 +125,36 @@ BRIEF_SCHEMA = {
 }
 BRIEF_SYSTEM = (
     "你是武汉江岸老街文创图案策划助手。只输出一个 JSON 对象，不要任何解释或 Markdown。格式严格如下：\n"
-    '{"motifs":["红砖拱窗","转角塔楼","梧桐叶"],"styleNotes":{"A":"朱砂木刻：……","B":"蓝晒立面：……","C":"窗格图案：……"},'
+    '{"motifs":["元素一","元素二","元素三"],"styleNotes":{"A":"朱砂木刻：……","B":"蓝晒立面：……","C":"窗格图案：……"},'
     '"cautions":["……需核对"]}\n'
-    "约束：motifs 3-6 个可画的视觉元素名词短语，每个不超过 10 个汉字；styleNotes 的 A/B/C 各一句构图建议，每句不超过 40 个汉字；"
+    "约束：motifs 3-6 个属于本主题自身、可画的视觉元素名词短语，每个不超过 10 个汉字，不要沿用其他街区或建筑的元素；styleNotes 的 A/B/C 各一句构图建议，每句不超过 40 个汉字；"
     "cautions 最多 3 条、每条不超过 30 个汉字，写涉及真实历史建筑时需人工核对的要点。不要编造年代与史实，不确定就写“需核对”。"
 )
 
 
+class BriefIn(BaseModel):
+    """Optional draft of the creation form; a field left out falls back to the saved project."""
+    theme: Optional[str] = Field(default=None, min_length=1, max_length=60)
+    location: Optional[str] = Field(default=None, max_length=60)
+    motifs: Optional[List[str]] = Field(default=None, max_length=8)
+    requirements: Optional[str] = Field(default=None, max_length=100)
+
+
 @router.post("/projects/{project_id}/brief", summary="结构化输出：用文本模型把主题拆成元素与三套构图建议（JSON Schema 校验，修复上限 1 次）")
-def ai_brief(project_id: str, request: Request, p: Principal = Depends(require_principal), db: Session = Depends(get_db)):
-    if p.role not in ("designer", "admin"):
-        raise ApiError(403, "FORBIDDEN", "评委演示会话不调用收费 AI")
+def ai_brief(project_id: str, request: Request, body: Optional[BriefIn] = Body(default=None), p: Principal = Depends(require_principal),
+             db: Session = Depends(get_db)):
+    if p.role == "judge" and not settings.allow_judge_ai:
+        raise ApiError(403, "FORBIDDEN", "评委演示会话不调用收费 AI（STREETPRINT_ALLOW_JUDGE_AI=0）")
+    if p.role not in ("designer", "admin", "judge"):
+        raise ApiError(403, "FORBIDDEN", "当前角色不能调用收费 AI")
     proj = own_project(db, p, project_id)
     limiter.check(f"ai-brief:{p.id}", 6, 60)
-    user = f"主题：{proj.theme}；地点：{proj.location or '江岸区'}；已选元素：{'、'.join(proj.motifs or []) or '无'}；要求：{(proj.requirements or '')[:120]}"
+    d = body or BriefIn()
+    theme = (d.theme if d.theme is not None else proj.theme).strip()
+    location = d.location if d.location is not None else proj.location
+    motifs = [m.strip()[:20] for m in (d.motifs if d.motifs is not None else proj.motifs or []) if m.strip()]
+    requirements = d.requirements if d.requirements is not None else proj.requirements
+    user = f"主题：{theme}；地点：{location or '江岸区'}；已选元素：{'、'.join(motifs) or '无'}；要求：{(requirements or '')[:120]}"
     ctx = saig.CallCtx(purpose="brief", owner_id=proj.owner_id, project_id=proj.id, request_id="brief-" + (_rid(request) or "x"))
     try:
         out = saig.chat_json([{"role": "user", "content": user}], BRIEF_SCHEMA, ctx=ctx, system=BRIEF_SYSTEM, max_tokens=700, max_repairs=1)

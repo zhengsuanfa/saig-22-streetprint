@@ -23,7 +23,8 @@
 | 方案卡 · 锁定 | PATCH `/designs/:id` | `{locked}` → Design | designs | — | E2E-01；A `test_lock_regenerate_switch_and_reopen` |
 | 方案卡 · 单套重试 | POST `/designs/:id/versions`（`Idempotency-Key`） | `{provider}` → `{job}` | design_versions, jobs | 409 `LOCKED` | 同上 |
 | 生成方式 · SAIG AI 生成 | 同「生成三套图案」，`{provider:"saig"}` | → `{job}`；每套 1 次图像 + 1 次视觉自检 | ai_calls（审计）；design_versions.ai_meta；`files/` AI 原图 + 母版；sources 两条（AI 原图、母版） | 未配置 409 `PROVIDER_NOT_CONFIGURED`；上游 401/403/4xx 不重试、429/5xx/超时按队列退避（见 [saig.md](saig.md)） | U `test_saig_client.py`；A `test_ai_routes.py`；REAL `test_05_one_real_ai_design_is_print_ready_resolution`、REAL-02 |
-| AI 拆解元素建议 | POST `/ai/projects/:id/brief` | → `{motifs, styleNotes, cautions, requestId, upstreamRequestId}` | ai_calls | 502 `UPSTREAM_SCHEMA_INVALID`（修复 1 次仍不合格，不用未校验内容）；404 非本人项目；429 | A `test_brief_*`；REAL `test_04_structured_brief` |
+| AI 拆解元素建议（含换主题提示里的「AI 拆解「新主题」元素」） | POST `/ai/projects/:id/brief` | 可选 `{theme,location,motifs,requirements}`（正在编辑、未保存的条件；缺省用已保存项目）→ `{motifs, styleNotes, cautions, requestId, upstreamRequestId}` | ai_calls | 502 `UPSTREAM_SCHEMA_INVALID`（修复 1 次仍不合格，不用未校验内容）；404 非本人项目；422 字段超长；403 评委会话且 `STREETPRINT_ALLOW_JUDGE_AI=0`；429 | A `test_brief_*` `test_brief_uses_draft_theme_and_judge_switch`；REAL `test_04_structured_brief` |
+| 换主题后旧元素提示：清空元素 / 仍用这些元素 | 无请求（前端状态）；生成前校验 | 主题与元素所属主题不同 → 提示并阻止生成，直到清空、改写或确认保留 | — | 阻止时不发 POST `/generations` | E E2E-09 |
 | 方案卡 · 版本记录 / 切换 | GET `/designs/:id/versions`；PATCH `/designs/:id` `{activeVersionId}` | → Version[]（模型、seed/请求 ID、提示词摘要、时间、来源、母版 SHA） | design_versions；placements 跟随 | 409 `LOCKED` | E2E-01；A `test_generation_records_provenance` |
 
 ## 商品套用

@@ -21,10 +21,12 @@ from ..config import settings
 from . import compose, procedural, saig
 from .jobs import FatalError, RetryableError
 
+# Each style fixes only composition and visual language. The subject must come from the theme and the user's
+# elements, never from a sample theme (a fixed 「拱窗、清水红砖与梧桐叶」 here once made every theme look like 巴公房子).
 STYLE_PROMPTS = {
     "A": "朱砂木刻版画：街角透视视角，一座主体建筑位于画面中部，朱红色太阳在建筑后方，暖米色宣纸底，黑色刻刀线条加朱红平涂色块；主体居中，四周留出约 12% 纸色空白边",
     "B": "蓝晒（cyanotype）建筑立面正投影线稿：正立面、无透视，普鲁士蓝底白色细线，含一处细部放大圆圈；主体居中，四周留出约 12% 蓝底空白",
-    "C": "窗格四方连续图案单元：平面纹样、无透视，拱窗、清水红砖与梧桐叶交替排列成规整网格，米色底，砖红、朱红、墨绿三色；纹样铺满画面直到四边",
+    "C": "窗格四方连续图案单元：平面纹样、无透视，以该主题建筑的窗格、门洞与立面构件为母题，与所列元素交替排列成规整网格，米色底，砖红、朱红、墨绿三色；纹样铺满画面直到四边",
 }
 
 @dataclass

@@ -108,3 +108,35 @@ def test_brief_structured_output_validated(app_client, fake, designer):
     H.assert_error(app_client.post(f"/api/v1/ai/projects/{proj['id']}/brief", headers=designer), 502, "UPSTREAM_SCHEMA_INVALID")
     other = H.new_designer(app_client, "brief-other")
     H.assert_error(app_client.post(f"/api/v1/ai/projects/{proj['id']}/brief", headers=other), 404, "NOT_FOUND")
+
+
+def test_brief_uses_draft_theme_and_judge_switch(app_client, fake, designer, monkeypatch):
+    """The element brief reads the theme being edited (not only the last saved one), its format example carries no
+    subject matter, and judge demo sessions follow STREETPRINT_ALLOW_JUDGE_AI like generation does."""
+    proj = H.create_project(app_client, designer, "巴公房子", ["红砖", "阳台", "梧桐"])
+    good = '{"motifs":["钟楼","骑楼","街灯"],"styleNotes":{"A":"街角透视木刻","B":"正立面蓝晒线稿","C":"窗格四方连续"},"cautions":[]}'
+    seen = []
+
+    def transport(method, url, body, timeout):
+        seen.append(body)
+        return httpx.Response(200, json={"id": "r1", "model": "qwen4-max", "choices": [{"message": {"content": good}}]},
+                              headers={"x-request-id": "gw-1"}, request=httpx.Request(method, url))
+
+    saig.set_transport(transport)
+    r = app_client.post(f"/api/v1/ai/projects/{proj['id']}/brief", json={"theme": "江汉路", "motifs": []}, headers=designer)
+    assert r.status_code == 200, r.text
+    system, user = seen[-1]["messages"][0]["content"], seen[-1]["messages"][-1]["content"]
+    assert "主题：江汉路" in user and "巴公房子" not in user and "红砖" not in user
+    for w in ("红砖", "梧桐", "拱窗", "塔楼"):
+        assert w not in system, w
+    # without a body the saved project is used, as before
+    app_client.post(f"/api/v1/ai/projects/{proj['id']}/brief", headers=designer)
+    assert "主题：巴公房子" in seen[-1]["messages"][-1]["content"]
+    H.assert_error(app_client.post(f"/api/v1/ai/projects/{proj['id']}/brief", json={"theme": "x" * 61}, headers=designer), 422, "VALIDATION_ERROR")
+
+    jh, demo = H.new_demo(app_client)
+    monkeypatch.setattr(settings, "allow_judge_ai", False)
+    H.assert_error(app_client.post(f"/api/v1/ai/projects/{demo['projectId']}/brief", headers=jh), 403, "FORBIDDEN")
+    monkeypatch.setattr(settings, "allow_judge_ai", True)
+    r = app_client.post(f"/api/v1/ai/projects/{demo['projectId']}/brief", json={"theme": "江汉路", "motifs": []}, headers=jh)
+    assert r.status_code == 200, r.text

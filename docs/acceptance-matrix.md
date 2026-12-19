@@ -44,6 +44,7 @@
 | 要求 | 测试 |
 | --- | --- |
 | /health /ready / OpenAPI 必备路径 / 错误信封 + requestId | A `test_health_and_ready` `test_openapi_has_required_paths` `test_every_error_has_envelope` `test_request_id_is_echoed` `test_real_responses_match_schemas` |
+| 换主题不沿用旧主题元素；风格模板不含固定题材 | U `test_style_prompts_carry_no_fixed_subject_motifs`；A `test_brief_uses_draft_theme_and_judge_switch`；E E2E-09 |
 | 非法输入 | A `test_create_project_rejects_bad_input` `test_provider_validation` `test_review_input_validation` `test_spec_non_numeric_is_validation_error`；E E2E-03 |
 | 未授权 / 无权限 / 归属 404 | A `test_requires_token` `test_designer_cannot_use_judge_endpoints` `test_other_owner_gets_404_everywhere`；E E2E-03 |
 | 限流 429 + Retry-After | A `test_rate_limit_429_with_retry_after` `test_generation_rate_limit` |

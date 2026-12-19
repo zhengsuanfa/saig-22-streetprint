@@ -21,6 +21,8 @@ export default function CreateTab() {
   const [form, setForm] = useState<Form>(EMPTY)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [motifDraft, setMotifDraft] = useState('')
+  // the theme the current elements were chosen for; changing the theme must not silently reuse the old theme's elements
+  const [motifsFor, setMotifsFor] = useState('')
   const [provider, setProvider] = useState('procedural')
   const [busy, setBusy] = useState(false)
   const [view, setView] = useState<'grid' | 'list'>('grid')
@@ -37,7 +39,8 @@ export default function CreateTab() {
 
   // form <- project
   useEffect(() => {
-    if (isNew) { setForm(EMPTY); return }
+    if (isNew) { setForm(EMPTY); setMotifsFor(''); return }
+    setMotifsFor(project!.theme)
     setForm({
       theme: project!.theme, location: project!.location || '', motifs: project!.motifs, requirements: project!.requirements,
       stylePrefs: project!.stylePrefs, preserveArchitecture: project!.preserveArchitecture, architectureConstraints: project!.architectureConstraints,
@@ -67,7 +70,9 @@ export default function CreateTab() {
   const askBrief = async () => {
     if (!project) return
     setBriefBusy(true); setBriefErr(null)
-    try { setBrief(await api.aiBrief(project.id)) } catch (e) { setBriefErr(errText(e)) } finally { setBriefBusy(false) }
+    try {
+      setBrief(await api.aiBrief(project.id, { theme: themeNow || project.theme, location: form.location, motifs: motifsStale ? [] : form.motifs, requirements: form.requirements }))
+    } catch (e) { setBriefErr(errText(e)) } finally { setBriefBusy(false) }
   }
 
   const dirty = useMemo(() => {
@@ -78,11 +83,16 @@ export default function CreateTab() {
   }, [form, project, isNew])
   useEffect(() => { setSaveState(dirty ? 'dirty' : 'saved') }, [dirty, setSaveState])
 
+  const themeNow = form.theme.trim()
+  const motifsStale = form.motifs.length > 0 && motifsFor.trim() !== '' && themeNow !== '' && themeNow !== motifsFor.trim()
+  const setMotifs = (motifs: string[]) => { setForm({ ...form, motifs }); setMotifsFor(themeNow) }
+
   const validate = (): boolean => {
     const e: Record<string, string> = {}
     const t = form.theme.trim()
     if (!t) e.theme = '主题不能为空'
     else if (t.length < 2) e.theme = '主题至少 2 个字'
+    if (motifsStale) e.motifs = `主题已改为「${themeNow}」，提取元素仍是「${motifsFor.trim()}」的；请先清空、改写或确认保留，再生成`
     if (form.requirements.length > 100) e.requirements = '创作要求最多 100 字'
     if (form.preserveArchitecture && form.architectureConstraints.length > 200) e.architectureConstraints = '最多 200 字'
     setErrors(e)
@@ -151,6 +161,7 @@ export default function CreateTab() {
   }
 
   const resetForm = () => {
+    setMotifsFor(isNew || !project ? '' : project.theme)
     if (isNew || !project) setForm(EMPTY)
     else setForm({ theme: project.theme, location: project.location, motifs: project.motifs, requirements: project.requirements, stylePrefs: project.stylePrefs, preserveArchitecture: project.preserveArchitecture, architectureConstraints: project.architectureConstraints })
     setErrors({})
@@ -161,7 +172,7 @@ export default function CreateTab() {
     if (m.length > 12) { setErrors({ ...errors, motifs: '单个元素最多 12 字' }); return }
     if (form.motifs.includes(m)) { setMotifDraft(''); return }
     if (form.motifs.length >= 8) { setErrors({ ...errors, motifs: '最多 8 个元素' }); return }
-    setForm({ ...form, motifs: [...form.motifs, m] }); setMotifDraft(''); setErrors({ ...errors, motifs: '' })
+    setMotifs([...form.motifs, m]); setMotifDraft(''); setErrors({ ...errors, motifs: '' })
   }
 
   const running = !!genJob && (genJob.status === 'queued' || genJob.status === 'running')
@@ -188,7 +199,7 @@ export default function CreateTab() {
           <label className="f" htmlFor="motif-in">提取元素</label>
           <div className="tags">
             {form.motifs.map((m) => (
-              <span className="tag" key={m}>{m}<button type="button" aria-label={`删除元素 ${m}`} onClick={() => setForm({ ...form, motifs: form.motifs.filter((x) => x !== m) })}><X size={16} /></button></span>
+              <span className="tag" key={m}>{m}<button type="button" aria-label={`删除元素 ${m}`} onClick={() => setMotifs(form.motifs.filter((x) => x !== m))}><X size={16} /></button></span>
             ))}
             <span className="addtag">
               <input id="motif-in" className="input" style={{ width: 120, minHeight: 40 }} value={motifDraft} placeholder="红砖" onChange={(e) => setMotifDraft(e.target.value)}
@@ -196,7 +207,18 @@ export default function CreateTab() {
               <button type="button" className="round" aria-label="添加元素" onClick={addMotif}><Plus size={18} /></button>
             </span>
           </div>
-          {errors.motifs && <div className="err">{errors.motifs}</div>}
+          {motifsStale && (
+            <div className="banner warn motif-stale" role="status" data-testid="motif-stale" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 8 }}>
+              <span>这些元素来自上一个主题「{motifsFor.trim()}」，换主题不会自动更新；直接生成会把它们写进「{themeNow}」的提示词。</span>
+              <span className="row wrap" style={{ gap: 8 }}>
+                <button type="button" className="btn small ghost" onClick={() => { setMotifs([]); setErrors({ ...errors, motifs: '' }) }}>清空元素</button>
+                {!isNew && saigOk && <button type="button" className="btn small ghost" onClick={() => { setMotifs([]); setErrors({ ...errors, motifs: '' }); askBrief() }} disabled={briefBusy}>
+                  <Sparkles size={16} aria-hidden="true" />AI 拆解「{themeNow}」元素</button>}
+                <button type="button" className="btn small ghost" onClick={() => { setMotifsFor(themeNow); setErrors({ ...errors, motifs: '' }) }}>仍用这些元素</button>
+              </span>
+            </div>
+          )}
+          {errors.motifs && <div className="err" role="alert">{errors.motifs}</div>}
           {!isNew && saigOk && (
             <div style={{ marginTop: 8 }}>
               <button type="button" className="btn small ghost" onClick={askBrief} disabled={briefBusy} title="SAIG 文本模型按 JSON Schema 输出元素建议（约 1 次文本调用）">
@@ -210,7 +232,7 @@ export default function CreateTab() {
               <div className="tags">
                 {brief.suggestion.motifs.map((m) => (
                   <button type="button" key={m} className={`chip ${form.motifs.includes(m) ? '' : 'gray'}`} style={{ border: 0, cursor: 'pointer', minHeight: 32 }} disabled={form.motifs.includes(m) || form.motifs.length >= 8}
-                    onClick={() => setForm({ ...form, motifs: [...form.motifs, m.slice(0, 20)] })} aria-label={`采用元素 ${m}`}>{form.motifs.includes(m) ? '✓ ' : '+ '}{m}</button>
+                    onClick={() => setMotifs([...form.motifs, m.slice(0, 20)])} aria-label={`采用元素 ${m}`}>{form.motifs.includes(m) ? '✓ ' : '+ '}{m}</button>
                 ))}
               </div>
               <ul>

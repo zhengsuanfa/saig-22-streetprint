@@ -180,3 +180,15 @@ def test_expired_temp_files_are_purged():
         db.commit()
         assert n >= 1 and not path.exists() and db.get(File, f.id) is None
         assert keep_path.exists() and db.get(File, keep.id) is not None
+
+
+def test_style_prompts_carry_no_fixed_subject_motifs():
+    """Each style fixes only composition and visual language; the subject comes from the theme and the user's elements.
+    Regression: style C used to hard-code 拱窗、清水红砖与梧桐叶, so 江汉路 came out looking like 巴公房子."""
+    for slot in "ABC":
+        p = providers.build_prompt(slot, "江汉路", [], "", "", True)
+        assert "主题：武汉江岸江汉路" in p
+        for w in ("红砖", "清水", "梧桐", "拱窗", "阳台"):
+            assert w not in p, (slot, w, p)
+    p = providers.build_prompt("C", "江汉路", ["钟楼", "骑楼"], "", "", False)
+    assert "元素：钟楼、骑楼" in p

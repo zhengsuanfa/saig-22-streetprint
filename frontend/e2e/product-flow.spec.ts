@@ -163,3 +163,40 @@ test('E2E-01 设计师完整链路：生成 → 套用 → 检查 → 来源 →
   info.attachments.push({ name: 'zip-entries.json', contentType: 'application/json', body: Buffer.from(JSON.stringify(names, null, 1)) })
   expect(problems.pageErrors).toEqual([])
 })
+
+// E2E-09: changing the theme must not silently reuse the previous theme's elements (reported: 江汉路 generated with
+// 巴公房子's 红砖、阳台、梧桐 and came out looking like 巴公房子). Generation is blocked until the user clears, rewrites
+// or explicitly keeps them; the new elements reach the saved project and the generation.
+test('E2E-09 换主题后旧元素不被静默沿用：提示、阻止生成、清空或保留后再生成', async ({ page }) => {
+  test.slow()
+  const pid = await newProject(page, '巴公房子', ['红砖', '阳台', '梧桐'])
+  const gens: string[] = []
+  page.on('request', (r) => { if (r.method() === 'POST' && /\/generations$/.test(r.url())) gens.push(r.url()) })
+
+  await page.locator('#theme').fill('江汉路')
+  const stale = page.getByTestId('motif-stale')
+  await expect(stale).toContainText('上一个主题「巴公房子」')
+  await page.getByRole('button', { name: '重新生成', exact: true }).click()
+  await expect(page.getByRole('alert').filter({ hasText: '提取元素仍是「巴公房子」的' })).toBeVisible()
+  expect(gens).toEqual([])
+
+  // explicitly keeping them is allowed; a further theme change warns again
+  await stale.getByRole('button', { name: '仍用这些元素' }).click()
+  await expect(stale).toBeHidden()
+  await page.locator('#theme').fill('黎黄陂路')
+  await expect(stale).toContainText('上一个主题「江汉路」')
+  await stale.getByRole('button', { name: '清空元素' }).click()
+  await expect(stale).toBeHidden()
+  await expect(page.getByRole('button', { name: /^删除元素/ })).toHaveCount(0)
+  await page.locator('#motif-in').fill('钟楼')
+  await page.getByRole('button', { name: '添加元素' }).click()
+  await expect(page.getByText('三套图案已生成')).toBeHidden({ timeout: 20_000 }) // the first generation's toast
+  const req = page.waitForRequest((r) => r.method() === 'POST' && /\/generations$/.test(r.url()))
+  await page.getByRole('button', { name: '重新生成', exact: true }).click()
+  await req
+  await expect(page.getByText('三套图案已生成')).toBeVisible({ timeout: 90_000 })
+  expect(gens).toHaveLength(1)
+  const p = await apiJson(page, 'GET', `/api/v1/projects/${pid}`)
+  expect(p.json.theme).toBe('黎黄陂路')
+  expect(p.json.motifs).toEqual(['钟楼'])
+})
