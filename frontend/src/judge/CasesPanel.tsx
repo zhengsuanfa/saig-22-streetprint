@@ -168,7 +168,7 @@ export default function CasesPanel({ judgeReady, demoState, onNeedDemo, epoch, e
         <div className="banner info jp-envnote">
           <FlaskConical size={18} aria-hidden="true" />
           <div className="grow">
-            <b>本地真实执行</b>：后端 worker 通过同一套 /api/v1 接口在本次演示空间内执行（图案为本地程序化生成，非 AI；不调用外部服务，免费；非沙箱、非模拟）。PDF 由独立于生成器的 pypdf 解析核对。{env && <>环境 <b>{env}</b>。</>}
+            <b>本地真实执行</b>：后端 worker 通过同一套 /api/v1 接口在本次演示空间内执行（生成不指定 provider，由服务端决定：评委开关打开且 SAIG / 火山方舟可用时为真实 AI 生成，按调用收费，元素由 AI 拆解；否则为本地程序生成并标注原因；AI 失败时降级为程序生成并在结果里标注。非沙箱、非模拟）。PDF 由独立于生成器的 pypdf 解析核对。{env && <>环境 <b>{env}</b>。</>}
           </div>
         </div>
 
@@ -564,7 +564,7 @@ function ImportDialog({ open, onClose, onImported }: { open: boolean; onClose: (
   return (
     <Dialog open={open} title="导入评委新材料" onClose={onClose} wide
       footer={<button className="btn small ghost" onClick={onClose}>关闭</button>}>
-      <div className="banner info"><span className="grow"><b>用途与成本：</b>把评委自带的新主题变成盲测用例（X-xx，可单题实测），或替换<b>本次演示项目</b>的印刷规格（整体校验，全有或全无）。只在本机后端执行，免费，不调用外部 AI 或网络服务，不上传到第三方。导入规格后，22-03～22-05 按新规格出稿；与题面示例尺寸不同会判为「未通过」，属预期差异。</span></div>
+      <div className="banner info"><span className="grow"><b>用途与成本：</b>把评委自带的新主题变成盲测用例（X-xx，可单题实测），或替换<b>本次演示项目</b>的印刷规格（整体校验，全有或全无）。导入本身只在本机后端执行，免费，不调用外部服务，也不上传到第三方；导入后做单题实测时，按服务端设置可能调用收费 AI（见上方说明）。导入规格后，22-03～22-05 按新规格出稿；与题面示例尺寸不同会判为「未通过」，属预期差异。</span></div>
 
       <h4 className="jp-h4">选主题 · 新建盲测用例</h4>
       {themes && themes.length > 0 && (

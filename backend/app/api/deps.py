@@ -102,7 +102,7 @@ def optional_principal(authorization: Optional[str] = Header(default=None), db: 
     tok = _extract_token(authorization)
     if not tok:
         return None
-    if settings.admin_token and hmac.compare_digest(tok, settings.admin_token):
+    if settings.admin_token and not settings.public_judge and hmac.compare_digest(tok, settings.admin_token):  # public mode: never admin
         return Principal(None, "admin")
     th = token_hash(tok)
     owner = db.query(Owner).filter(Owner.token_hash == th).first()
@@ -131,6 +131,8 @@ def lenient_principal(authorization: Optional[str] = Header(default=None), db: S
 def require_principal(p: Optional[Principal] = Depends(optional_principal)) -> Principal:
     if p is None:
         raise ApiError(401, "UNAUTHENTICATED", "需要登录会话（Authorization: Bearer <token>）")
+    if settings.public_judge and p.role != "judge":
+        raise ApiError(403, "PUBLIC_JUDGE_ONLY", "公开评委模式只接受评委演示会话：请从评委页「加载演示」进入")
     return p
 
 
@@ -165,15 +167,15 @@ class RateLimiter:
         self._lock = threading.Lock()
         self._hits: Dict[str, list] = {}
 
-    def check(self, key: str, limit: int, window_s: float) -> None:
+    def check(self, key: str, limit: int, window_s: float, cost: int = 1) -> None:
         t = time.time()
         with self._lock:
             arr = [x for x in self._hits.get(key, []) if t - x < window_s]
-            if len(arr) >= limit:
-                retry = int(window_s - (t - arr[0])) + 1
+            if len(arr) + cost > limit:
+                retry = int(window_s - (t - arr[0])) + 1 if arr else int(window_s)
                 self._hits[key] = arr
                 raise ApiError(429, "RATE_LIMITED", f"操作过于频繁，请 {retry} 秒后再试", {"limit": limit, "windowS": window_s}, {"Retry-After": str(retry)})
-            arr.append(t)
+            arr.extend([t] * cost)
             self._hits[key] = arr
 
     def reset(self) -> None:
@@ -185,6 +187,11 @@ limiter = RateLimiter()
 
 
 def client_ip(request: Request) -> str:
+    # Behind a tunnel or proxy every request comes from 127.0.0.1; name the header it sets (e.g. CF-Connecting-IP) to tell visitors apart.
+    if settings.client_ip_header:
+        v = (request.headers.get(settings.client_ip_header) or "").split(",")[0].strip()[:64]
+        if v:
+            return v
     return request.client.host if request.client else "unknown"
 
 

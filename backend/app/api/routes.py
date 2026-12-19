@@ -74,7 +74,10 @@ def readiness(db: Session) -> dict:
     ok = all(c["ok"] for c in checks.values())
     queued = db.query(Job).filter(Job.status == "queued").count()
     running = db.query(Job).filter(Job.status == "running").count()
-    return {"status": "ready" if ok else "degraded", "env": settings.env, "version": APP_VERSION, "checks": checks, "providers": prov, "queue": {"queued": queued, "running": running}}
+    from . import public_mode
+
+    return {"status": "ready" if ok else "degraded", "env": settings.env, "version": APP_VERSION, "checks": checks, "providers": prov,
+            "queue": {"queued": queued, "running": running}, "mode": public_mode.describe()}
 
 
 @router.get("/ready", tags=["system"])

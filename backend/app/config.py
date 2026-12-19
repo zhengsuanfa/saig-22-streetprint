@@ -56,6 +56,13 @@ class Settings:
     volc_base_url: str = "https://ark.cn-beijing.volces.com/api/v3"
     volc_image_model: str = "doubao-seedream-4-0-20260415"
     master_px: int = 3600
+    # 公开评委模式：只开放评委演示会话，管理令牌一律不认，按 IP 与总量限流（见 app/api/public_mode.py）
+    public_judge: bool = False
+    client_ip_header: str = ""
+    public_rpm_per_ip: int = 300
+    public_costly_per_ip_hour: int = 20
+    public_costly_per_hour: int = 60
+    public_demos_per_ip_hour: int = 10
     extra: Dict[str, str] = field(default_factory=dict)
 
     @property
@@ -113,7 +120,7 @@ def load_settings() -> Settings:
         saig_image_model=get("SAIG_IMAGE_MODEL", "qwen-image-2.0") or "qwen-image-2.0",
         saig_image_size=get("SAIG_IMAGE_SIZE", "2048x2048") or "2048x2048",
         saig_timeout_s=float(get("SAIG_TIMEOUT_S", "60") or 60),
-        allow_judge_ai=get("STREETPRINT_ALLOW_JUDGE_AI", "0") == "1",
+        allow_judge_ai=get("STREETPRINT_ALLOW_JUDGE_AI", "1") == "1",  # judge demo calls real AI by default; 0 = rules only
         saig_model=get("SAIG_MODEL", "qwen4-max") or "qwen4-max",
         saig_vision_model=get("SAIG_VISION_MODEL", "") or get("SAIG_MODEL", "qwen4-max") or "qwen4-max",
         saig_image_timeout_s=float(get("SAIG_IMAGE_TIMEOUT_S", "120") or 120),
@@ -125,6 +132,12 @@ def load_settings() -> Settings:
         volc_base_url=(get("VOLC_ARK_BASE_URL", "") or "https://ark.cn-beijing.volces.com/api/v3").rstrip("/"),
         volc_image_model=get("VOLC_ARK_IMAGE_MODEL", "") or "doubao-seedream-4-0-20260415",
         master_px=int(get("STREETPRINT_MASTER_PX", "3600")),
+        public_judge=get("STREETPRINT_PUBLIC_JUDGE", "0") == "1",
+        client_ip_header=(get("STREETPRINT_CLIENT_IP_HEADER", "") or "").strip(),
+        public_rpm_per_ip=max(10, int(get("STREETPRINT_PUBLIC_RPM_PER_IP", "300") or 300)),
+        public_costly_per_ip_hour=max(1, int(get("STREETPRINT_PUBLIC_COSTLY_PER_IP_HOUR", "20") or 20)),
+        public_costly_per_hour=max(1, int(get("STREETPRINT_PUBLIC_COSTLY_PER_HOUR", "60") or 60)),
+        public_demos_per_ip_hour=max(1, int(get("STREETPRINT_PUBLIC_DEMOS_PER_IP_HOUR", "10") or 10)),
     )
     for d in (s.data_dir, s.files_dir, s.tmp_dir):
         d.mkdir(parents=True, exist_ok=True)

@@ -12,6 +12,9 @@ FONT_SHA="a42b620140f493db42f741351dfbf343c0936d58588ee8004b8b2a218d997ff1"
 env_of() { # $1 = dev|test -> exports env vars for that isolated environment
   if [ "$1" = test ]; then
     export STREETPRINT_ENV=test STREETPRINT_PORT=9122 STREETPRINT_DATA_DIR="$ROOT/var/test" FRONT_PORT=6122 STREETPRINT_IGNORE_DOTENV=1
+  elif [ "$1" = public ]; then # 公开评委模式：独立数据目录与端口，只开放评委演示会话；仍只监听 127.0.0.1，不开隧道
+    export STREETPRINT_ENV=public STREETPRINT_PORT=7225 STREETPRINT_DATA_DIR="$ROOT/var/public" FRONT_PORT=7224 STREETPRINT_PUBLIC_JUDGE=1
+    export STREETPRINT_CORS_ORIGINS="http://127.0.0.1:7224"
   else
     export STREETPRINT_ENV=dev STREETPRINT_PORT=8122 STREETPRINT_DATA_DIR="$ROOT/var/dev" FRONT_PORT=5122
   fi
@@ -62,13 +65,13 @@ wait_http() { # url, seconds
 
 start_env() { # dev|test
   env_of "$1"
-  [ "$1" = dev ] && saig_key_fallback
+  [ "$1" = test ] || saig_key_fallback
   (cd backend && "$PY" -m app.seed >/dev/null)
   if [ -f "$RUN_DIR/api.pid" ] && kill -0 "$(cat "$RUN_DIR/api.pid")" 2>/dev/null; then echo "[$1] 已在运行"; return 0; fi
   (cd backend; nohup "$PY" -m uvicorn app.main:app --host 127.0.0.1 --port "$STREETPRINT_PORT" >"$LOG_DIR/api.log" 2>&1 </dev/null & echo $! >"$RUN_DIR/api.pid")
   (cd backend; nohup "$PY" -m app.worker >"$LOG_DIR/worker.log" 2>&1 </dev/null & echo $! >"$RUN_DIR/worker.pid")
   export VITE_API_TARGET="http://127.0.0.1:$STREETPRINT_PORT"
-  if [ "$1" = test ]; then
+  if [ "$1" = test ] || [ "$1" = public ]; then
     (cd frontend && npx vite build --logLevel error >"$LOG_DIR/build.log" 2>&1) || { echo "前端构建失败，见 $LOG_DIR/build.log" >&2; exit 1; }
     (cd frontend; nohup node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port "$FRONT_PORT" --strictPort >"$LOG_DIR/web.log" 2>&1 </dev/null & echo $! >"$RUN_DIR/web.pid")
   else
@@ -78,6 +81,7 @@ start_env() { # dev|test
   wait_http "http://127.0.0.1:$FRONT_PORT/" 90 || { echo "前端未启动，见 $LOG_DIR/web.log" >&2; exit 1; }
   sleep 2
   echo "[$1] 产品 http://127.0.0.1:$FRONT_PORT/   评委 http://127.0.0.1:$FRONT_PORT/judge   API http://127.0.0.1:$STREETPRINT_PORT/api/v1/docs"
+  [ "$1" = public ] && echo "[public] 公开评委模式：只开放评委演示会话，管理令牌不认，已限流；只监听本机 127.0.0.1，对外访问需另行配置隧道（未配置）"
 }
 
 stop_env() {
@@ -95,7 +99,7 @@ stop_env() {
 }
 
 cmd_status() {
-  for e in dev test; do
+  for e in dev test public; do
     env_of "$e"
     printf "[%s] " "$e"; curl -s "http://127.0.0.1:$STREETPRINT_PORT/api/v1/ready" || echo "未运行"; echo
   done
@@ -171,7 +175,9 @@ case "${1:-help}" in
   test-real) cmd_test_real ;;
   video) shift; cmd_video "$@" ;;
   start-test) start_env test ;;
+  start-public) start_env public ;;
+  stop-public) stop_env public ;;
   stop-test) stop_env test ;;
   clean-test) stop_env test; rm -rf "$ROOT/var/test" "$ROOT/var/test-pytest"; echo "已清除测试数据" ;;
-  *) echo "用法: scripts/sp {init|start|stop|status|reset-demo|test|test-real|video|start-test|stop-test|clean-test}" ;;
+  *) echo "用法: scripts/sp {init|start|stop|status|reset-demo|test|test-real|video|start-test|stop-test|clean-test|start-public|stop-public}" ;;
 esac

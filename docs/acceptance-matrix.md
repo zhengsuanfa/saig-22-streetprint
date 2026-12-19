@@ -50,7 +50,9 @@
 | 非法输入 | A `test_create_project_rejects_bad_input` `test_provider_validation` `test_review_input_validation` `test_spec_non_numeric_is_validation_error`；E E2E-03 |
 | 未授权 / 无权限 / 归属 404 | A `test_requires_token` `test_designer_cannot_use_judge_endpoints` `test_other_owner_gets_404_everywhere`；E E2E-03 |
 | 限流 429 + Retry-After | A `test_rate_limit_429_with_retry_after` `test_generation_rate_limit`；U `test_retry_honours_a_minimum_delay`（429 后任务至少等 10 秒） |
-| SAIG 出图失败改用火山方舟：只改用一次、版本与来源表写明火山方舟与原因、不发 seed、不做 SAIG 视觉自检；SAIG 400 不改用；两边都失败写明两处原因；测试环境不真实调用；两把 key 与账号号码不外泄 | A `test_volc_fallback.py`（6 项）；本机真实调用 1 次（2026-12-19，`doubao-seedream-4-0-20260415`，2048×2048）——人工 |
+| SAIG 出图失败改用火山方舟：只改用一次、版本与来源表写明火山方舟与原因、不发 seed、不做 SAIG 视觉自检；SAIG 400 不改用；两边都失败写明两处原因；测试环境不真实调用；两把 key 与账号号码不外泄 | A `test_volc_fallback.py`（9 项，含欠费提示与模板不定主体）；本机真实调用 1 次（2026-12-19，`doubao-seedream-4-0-20260415`，2048×2048）——人工 |
+| 评委演示默认实时调用 AI：评委 8 题实测用 `/ai/brief` 拆解元素、生成不指定 provider；AI 生成失败时降级为程序生成重跑一次，运行记录、核验项与判定依据都写明「已降级」，不当作 AI 结果 | A `test_judge_cases.py::test_ai_judge_run_uses_brief_and_degrades_with_a_label` |
+| 公开评委模式：设计师会话与自由对话 403、管理令牌不认、旧设计师令牌 403、高成本操作按 IP 与全站计数（批量按 8 次）、每 IP 每分钟请求与新建演示上限、访客 IP 头区分来访者、关闭时行为不变 | A `test_public_mode.py`（5 项）；`scripts/sp start-public` 本机实起一次：只监听 127.0.0.1、`/ready` 显示 publicJudge、直接打开产品首页进入隔离演示——人工 |
 | 幂等 / 重复提交 / 并发 | A `test_duplicate_generation_idempotency_cancel_retry` `test_export_duplicate_and_idempotency`；I `test_concurrent_duplicate_generation_only_one_accepted` `test_concurrent_same_idempotency_key_single_job` `test_concurrent_placement_patch_optimistic_lock` |
 | 上游超时 → 退避重试 / 持续失败 → 手动重试 / 取消 | U `test_retry_then_fail_after_max_attempts` `test_cancel_running_job_is_cooperative`；I `test_upstream_timeout_once_then_success` `test_upstream_timeout_always_fails_then_manual_retry`；V `test_upstream_timeout_then_successful_retry`；E E2E-03 |
 | worker 被杀 → 租约恢复且只计一次 | I `test_sigkill_mid_generation_recovers_exactly_once` `test_sigkill_mid_export_recovers_exactly_once` |

@@ -149,6 +149,24 @@ def _ai_motifs(r: Runner, theme: str, location: str, requirements: str) -> Tuple
     return None, f"AI 拆解不可用（HTTP {code}{'：' + str(msg)[:60] if msg else ''}），改用规则拆分"
 
 
+def _generate(r: Runner, pid: str, note: str) -> Tuple[int, Any, Dict, Optional[str]]:
+    """Submit a generation with no provider (the server picks real AI when allowed). If the AI job fails, run it once more
+    with the procedural generator so the case can still be checked, and return why: the run and the case result say
+    「AI 失败，已降级为程序生成」; a degraded result is never presented as AI."""
+    code, gen, _ = r.call("POST", f"/api/v1/projects/{pid}/generations", json={}, note=note)
+    if code != 202:
+        return code, gen, {}, None
+    job = r.drive(gen["job"]["id"])
+    if job.get("status") == "succeeded" or (gen.get("revision") or {}).get("provider") == "procedural":
+        return code, gen, job, None
+    reason = str(((job.get("error") or {}).get("message")) or job.get("status") or "未知原因")[:160]
+    code2, gen2, _ = r.call("POST", f"/api/v1/projects/{pid}/generations", json={"provider": "procedural"},
+                            note=f"AI 生成失败（{reason}），降级为程序生成重跑一次（非 AI，结果标注降级）")
+    if code2 != 202:
+        return code, gen, job, None
+    return code2, gen2, r.drive(gen2["job"]["id"]), f"AI 生成失败，已降级为程序生成（非 AI）：{reason}"
+
+
 def _parse_theme_input(text: str) -> Dict:
     """Rule split of a case input「主题｜要求」. Used for the theme and requirements always; for the elements only when the
     AI split is unavailable, and the run records which one was used."""
@@ -224,11 +242,9 @@ def exec_theme(r: Runner, text: str) -> Dict:
     code, proj, _ = r.call("POST", "/api/v1/projects", json={**fields, "location": location}, note=f"按题面输入创建项目（元素：{motifs_from}）")
     if code != 201:
         return {"error": f"创建项目失败 HTTP {code}", "response": _red(proj)}
-    code, gen, _ = r.call("POST", f"/api/v1/projects/{proj['id']}/generations", json={},
-                          note="提交生成任务（不指定 provider，由服务端决定：" + mode["reason"] + "）")
+    code, gen, job, degraded = _generate(r, proj["id"], "提交生成任务（不指定 provider，由服务端决定：" + mode["reason"] + "）")
     if code != 202:
         return {"error": f"生成任务提交失败 HTTP {code}", "response": _red(gen)}
-    job = r.drive(gen["job"]["id"])
     code, rev, _ = r.call("GET", f"/api/v1/revisions/{gen['revision']['id']}", note="读取三套方案")
     designs = rev.get("designs", []) if code == 200 else []
     sigs, facts = {}, []
@@ -247,7 +263,7 @@ def exec_theme(r: Runner, text: str) -> Dict:
     dist = {a + b: round(hamming(sigs[a], sigs[b]), 3) for a, b in (("A", "B"), ("A", "C"), ("B", "C")) if a in sigs and b in sigs}
     return {"projectId": proj["id"], "revisionId": gen["revision"]["id"], "jobId": gen["job"]["id"], "jobStatus": job.get("status"), "designs": facts,
             "structuralDistance": dist, "generation": {"provider": gen["revision"].get("provider"), "note": (gen["revision"].get("params") or {}).get("providerNote"),
-                                                        "motifs": fields["motifs"], "motifsFrom": motifs_from}}
+                                                        "motifs": fields["motifs"], "motifsFrom": motifs_from, "degraded": degraded}}
 
 
 def exec_switch_theme(r: Runner, text: str) -> Dict:
@@ -262,10 +278,9 @@ def exec_switch_theme(r: Runner, text: str) -> Dict:
     old_ids = [d["id"] for d in old_detail.get("designs", [])]
     old_hashes = [((d.get("activeVersion") or {}).get("master") or {}).get("sha256") for d in old_detail.get("designs", [])]
     code, proj2, _ = r.call("PATCH", f"/api/v1/projects/{pid}", json={"theme": new_theme, "version": proj["version"]}, note=f"主题改为 {new_theme}")
-    code, gen, _ = r.call("POST", f"/api/v1/projects/{pid}/generations", json={}, note="重新生成（不指定 provider，由服务端决定：" + judge_generation_mode()["reason"] + "）")
+    code, gen, job, degraded = _generate(r, pid, "重新生成（不指定 provider，由服务端决定：" + judge_generation_mode()["reason"] + "）")
     if code != 202:
         return {"error": f"生成提交失败 HTTP {code}", "response": _red(gen)}
-    job = r.drive(gen["job"]["id"])
     code, newrev, _ = r.call("GET", f"/api/v1/revisions/{gen['revision']['id']}", note="读取新版本")
     code, revs, _ = r.call("GET", f"/api/v1/projects/{pid}/revisions", note="列出历史版本")
     code_back, back, _ = r.call("POST", f"/api/v1/revisions/{old_rev}/activate", note="切回旧版本")
@@ -277,6 +292,7 @@ def exec_switch_theme(r: Runner, text: str) -> Dict:
     return {
         "projectId": pid, "oldTheme": old_theme, "newTheme": new_theme, "oldRevisionId": old_rev, "newRevisionId": gen["revision"]["id"],
         "oldJobId": old_detail.get("jobId"), "newJobId": gen["job"]["id"], "jobStatus": job.get("status"),
+        "generation": {"provider": (gen.get("revision") or {}).get("provider"), "degraded": degraded},
         "newParamsTheme": (newrev.get("params") or {}).get("theme"),
         "newDesigns": [{"slot": d["slot"], "id": d["id"], "promptSummary": ((d.get("activeVersion") or {}).get("promptSummary") or "")[:120]} for d in newrev.get("designs", [])],
         "revisionCount": len(revs) if isinstance(revs, list) else 0,
@@ -437,10 +453,16 @@ def score(case: Dict, actual: Dict) -> Tuple[str, str, List[Dict]]:
         dist = actual.get("structuralDistance", {})
         ck("不是单纯换色（结构差异 ≥ 0.25）", len(dist) == 3 and min(dist.values()) >= 0.25, f"亮度梯度哈希距离 {dist}（同构图换色约为 0）")
         ck("任务成功", actual.get("jobStatus") == "succeeded", str(actual.get("jobStatus")))
+        g = actual.get("generation") or {}
+        if g:  # informational: which generator produced what the checks above looked at
+            checks.append({"name": "生成方式", "ok": True, "info": True,
+                           "detail": g.get("degraded") or (f"AI 生成（{g.get('provider')}）；元素：{g.get('motifsFrom')}" if g.get("provider") != "procedural"
+                                                           else f"程序生成（非 AI）：{g.get('note') or '服务端选择'}")})
         auto_ok = all(c["ok"] for c in checks)
         if not auto_ok:
             return "fail", "自动核验未通过", checks
-        return "manual", "自动部分通过；「套用不得改变建筑关键构造」需评委对照可靠依据人工判定", checks
+        return "manual", ("自动部分通过；「套用不得改变建筑关键构造」需评委对照可靠依据人工判定"
+                          + ("；AI 失败，本次已降级为程序生成（非 AI）" if g.get("degraded") else "")), checks
     if cid == "22-02":
         ck("新任务与旧任务分开", actual.get("newJobId") and actual.get("newJobId") != actual.get("oldJobId"), f"{actual.get('oldJobId')} → {actual.get('newJobId')}")
         ck("新版本与旧版本分开", actual.get("newRevisionId") != actual.get("oldRevisionId"), f"{actual.get('oldRevisionId')} → {actual.get('newRevisionId')}")
@@ -449,7 +471,13 @@ def score(case: Dict, actual: Dict) -> Tuple[str, str, List[Dict]]:
         ck("三套图案响应新主题", len(resp) == 3, f"{len(resp)}/3 套的生成摘要包含新主题")
         ck("能返回旧版本", actual.get("switchBackStatus") == 200 and actual.get("switchBackActive") is True, f"HTTP {actual.get('switchBackStatus')}")
         ck("旧版本未被覆盖", actual.get("oldDesignIdsUnchanged") and actual.get("oldMasterHashesUnchanged"), "方案 ID 与母图哈希一致")
-        return ("pass" if all(c["ok"] for c in checks) else "fail"), "全部自动核验" if all(c["ok"] for c in checks) else "有核验项未通过", checks
+        g = actual.get("generation") or {}
+        if g:
+            checks.append({"name": "生成方式", "ok": True, "info": True,
+                           "detail": g.get("degraded") or (f"AI 生成（{g.get('provider')}）" if g.get("provider") != "procedural" else "程序生成（非 AI）")})
+        ok = all(c["ok"] for c in checks)
+        note = ("全部自动核验" if ok else "有核验项未通过") + ("；AI 失败，本次已降级为程序生成" if g.get("degraded") else "")
+        return ("pass" if ok else "fail"), note, checks
     if cid in PRODUCT_OF_CASE:
         n = _nums(case["input"])  # 成品 w, h, 出血
         w, h, b = n[0], n[1], n[2]

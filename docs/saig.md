@@ -118,7 +118,7 @@ curl -s -X POST $B/projects/$PID/generations -H "Authorization: Bearer $TOKEN" -
   - 印刷母版：由该原图经代码合成，注明「AI 像素 1:1 或缩小、未放大」。
 - **分辨率**：母版像素是 AI 内容真实分辨率的上限，预检的有效 ppi 因此如实。2048 px 原图在默认缩放下的有效分辨率：明信片约 497 ppi、帆布袋约 311 ppi、冰箱贴约 1159 ppi。
 - **原貌复核**：AI 图不是史料。涉及建筑的 AI 方案默认 `depictsArchitecture = true`，必须人工原貌复核后才能进入生产就绪。视觉自检只做辅助提示（文字、乱码、主体截断），不替代人工。
-- **评委演示**：默认不调用收费生成（`STREETPRINT_ALLOW_JUDGE_AI=0`）。评委页只开放极小的「连通自检」，有限流。
+- **评委演示**：默认实时调用（`STREETPRINT_ALLOW_JUDGE_AI=1`），与设计师会话走同一条 AI 链路和限流；AI 失败时评委实测降级为程序生成并标注。设 0 可关闭。
 
 ## 7. 真实 API 测试结果（2026-12-19）
 

@@ -15,12 +15,16 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import APP_VERSION, settings
-from .api.deps import ApiError
+from .api.deps import ApiError, client_ip
+from .api import public_mode
 from .api.routes import router as product_router
 from .api.judge_routes import router as judge_router
 from .api.ai_routes import router as ai_router
 
 log = logging.getLogger("streetprint")
+if settings.public_judge:
+    log.warning("公开评委模式：只开放评委演示会话；管理令牌%s；限流 %s", "已设置但一律不认" if settings.admin_token else "未设置",
+                {k: v for k, v in (public_mode.describe()["limits"] or {}).items()})
 if not log.handlers:
     h = logging.StreamHandler()
     h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
@@ -59,6 +63,16 @@ def _err(request: Request, status: int, code: str, message: str, details=None, h
     rid = _rid(request)
     h = {"X-Request-ID": rid, **(headers or {})}
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message, "details": jsonable_encoder(details), "requestId": rid}}, headers=h)
+
+
+@app.middleware("http")
+async def public_judge_guard(request: Request, call_next):
+    # Inner to request_context (added before it), so refusals still carry the request id.
+    try:
+        public_mode.check(request.method, request.url.path, client_ip(request))
+    except ApiError as e:
+        return _err(request, e.status, e.code, e.message, e.details, e.headers)
+    return await call_next(request)
 
 
 @app.middleware("http")

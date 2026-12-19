@@ -16,6 +16,7 @@
 | 422 | `SOURCE_NOT_ALLOWED` | 上传类型不是自有拍摄 / 公有领域 |
 | 401 | `UNAUTHENTICATED` | 缺少或失效的令牌 |
 | 403 | `FORBIDDEN` | 角色无权（如评委调用收费 AI、非测试环境做故障演练） |
+| 403 | `PUBLIC_JUDGE_ONLY` | 公开评委模式（`STREETPRINT_PUBLIC_JUDGE=1`）：设计师会话、自由对话和非评委令牌一律拒绝，管理令牌不认 |
 | 404 | `NOT_FOUND` | 不存在或不属于当前会话（不泄露存在性） |
 | 409 | `CONFLICT` | 乐观锁版本不一致 / 并发冲突（`details.currentVersion`） |
 | 409 | `DUPLICATE_SUBMISSION` | 同一项目已有进行中的生成 / 导出（`details.jobId`） |
@@ -35,7 +36,7 @@
 | 410 | `GONE` | 签名链接过期或临时文件已清理 |
 | 413 | `PAYLOAD_TOO_LARGE` | 上传超过 15 MB |
 | 415 | `UNSUPPORTED_MEDIA` | 文件头不是 JPEG/PNG/WebP 或无法解析 |
-| 429 | `RATE_LIMITED` | 限流（带 `Retry-After`）：会话 30/分/IP，生成 12/分，导出 8/分，评委批量 4/分 |
+| 429 | `RATE_LIMITED` | 限流（带 `Retry-After`）：会话 30/分/IP，生成 12/分，导出 8/分，评委批量 4/分；公开评委模式另有每 IP 每分钟请求、每 IP / 全站每小时高成本操作、每 IP 每小时新建演示的上限 |
 | 503 | `NOT_READY` | `/ready` 有检查项不通过 |
 | 500 | `INTERNAL` | 未预期错误（日志按 requestId 记录，已脱敏） |
 

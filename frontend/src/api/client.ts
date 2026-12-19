@@ -152,13 +152,22 @@ export async function ensureSession(): Promise<StoredSession> {
       await api.me()
       return s
     } catch (e) {
-      if (!(e instanceof ApiError) || e.status !== 401) throw e
+      if (!(e instanceof ApiError) || (e.status !== 401 && e.code !== 'PUBLIC_JUDGE_ONLY')) throw e
     }
   }
-  const out = await request<{ token: string; role: string; label: string }>('POST', '/api/v1/sessions', { body: { label: '小林' } })
-  const ns = { token: out.token, role: out.role, label: out.label }
-  setSession(ns)
-  return ns
+  try {
+    const out = await request<{ token: string; role: string; label: string }>('POST', '/api/v1/sessions', { body: { label: '小林' } })
+    const ns = { token: out.token, role: out.role, label: out.label }
+    setSession(ns)
+    return ns
+  } catch (e) {
+    // Public judge mode has no designer sessions: open the visitor's own isolated demo instead (same as「加载演示」on /judge).
+    if (!(e instanceof ApiError) || e.code !== 'PUBLIC_JUDGE_ONLY') throw e
+    const d = await request<{ token: string; demoId: string; projectId: string; label: string }>('POST', '/api/v1/demo-sessions', { timeoutMs: 60000 })
+    const ns = { token: d.token, role: 'judge', label: d.label, demoId: d.demoId, projectId: d.projectId }
+    setSession(ns)
+    return ns
+  }
 }
 
 export async function downloadFile(url: string, filename: string): Promise<void> {

@@ -51,7 +51,8 @@ def _scope():
     if st["state"] in ("configured", "available", "upstream_error"):
         row = {"item": "SAIG 模型网关（AI 文本 / 视觉 / 图像）", "state": "done" if st["state"] != "upstream_error" else "pending",
                "note": f"{st['label']}：图像 {st['imageModel']}，文本/视觉 {st['textModel']}；三套可走真实 AI 生成，印面与来源表标「AI 生成」；"
-                       "评委演示默认不调用收费生成，可做「只回复 SAIG OK」连通自检"}
+                       + ("评委演示会话默认实时调用（STREETPRINT_ALLOW_JUDGE_AI=1），失败时降级为程序生成并标注"
+                          if settings.allow_judge_ai else "本机已设 STREETPRINT_ALLOW_JUDGE_AI=0：评委会话只用程序生成并标注原因")}
     return [row if r["state"] == "saig" else r for r in SCOPE]
 
 

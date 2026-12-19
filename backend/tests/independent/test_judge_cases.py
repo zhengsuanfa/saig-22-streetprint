@@ -148,3 +148,41 @@ def test_batch_queues_once(app_client):
     assert_error(app_client.post("/api/v1/judge/runs", json={"caseId": "22-03"}, headers=h), 409, "DUPLICATE_SUBMISSION")
     for x in runs:
         assert app_client.post(f"/api/v1/jobs/{x['job']['id']}/cancel", headers=h).json()["status"] == "cancelled"
+
+
+def test_ai_judge_run_uses_brief_and_degrades_with_a_label(app_client, monkeypatch, tmp_path):
+    """Judge demo calls real AI by default: case 22-01 splits the theme with /ai/brief and generates with no provider (SAIG
+    here, a local fake gateway). When the AI generation fails, the case is re-run once with the procedural generator and
+    both the run and the verdict say so; it is never shown as an AI result."""
+    import httpx
+
+    from app.config import settings
+    from app.services import saig
+
+    monkeypatch.setattr(settings, "allow_judge_ai", True)
+    monkeypatch.setattr(settings, "saig_base_url", "http://127.0.0.1:7227/v1")
+    monkeypatch.setattr(settings, "saig_api_key", "sk-test-judge-fake-0123456789")
+    monkeypatch.setattr(settings, "saig_rate_per_min", 100)
+    monkeypatch.setattr(settings, "volc_api_key", "")
+    monkeypatch.setattr(saig, "_status_path", lambda: tmp_path / "saig_status.json")
+    saig.gate.reset()
+    good = '{"motifs":["蒸汽客轮","汉口码头","民国招贴"],"styleNotes":{"A":"轮船侧影木刻","B":"侧舷蓝晒线稿","C":"舷窗四方连续"},"cautions":[]}'
+
+    def transport(method, url, body, timeout):
+        if url.endswith("/chat/completions"):
+            return httpx.Response(200, json={"id": "c1", "model": "qwen4-max", "choices": [{"message": {"content": good}}]}, request=httpx.Request(method, url))
+        return httpx.Response(401, json={"error": {"message": "bad key"}}, request=httpx.Request(method, url))  # image refused: no retry
+
+    saig.set_transport(transport)
+    try:
+        h, _ = H.new_demo(app_client)
+        run = _run(app_client, h, "22-01")
+    finally:
+        saig.set_transport(None)
+    g = run["actual"]["generation"]
+    assert g["motifs"] == ["蒸汽客轮", "汉口码头", "民国招贴"] and g["motifsFrom"].startswith("AI 拆解")
+    assert g["degraded"] and "已降级为程序生成" in g["degraded"]
+    assert all(d["provider"] == "procedural" and not d["aiGenerated"] for d in run["actual"]["designs"])
+    assert run["verdict"] == "manual" and "已降级为程序生成" in run["basis"]
+    assert any(c["name"] == "生成方式" and "降级" in c["detail"] for c in run["actual"]["_checks"])
+    assert run["environment"]["provider"] == "saig"

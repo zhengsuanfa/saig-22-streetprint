@@ -28,7 +28,7 @@ SAIG 黑客松 · 赛题 #22（发单方：江岸区墨以文化；验收导师�
 - 生产就绪检查：真实建筑未经人工原貌复核时，正式导出返回 409 拒绝，只能导出校样包。
 - AI 提示词可见可改：选 SAIG 时，创作页按 A/B/C 显示服务端实际发送的提示词，可直接修改；改过的方案按你的文字生成，单套重试沿用，并写进版本记录。原貌与“画面无文字、无水印”两条约束由服务端固定附加，不能删除。换主题时，若元素仍属于旧主题，页面会提示，并在确认前阻止生成。
 - 打样包含 9 件 PDF、校样、样机图、素材来源表、规格清单和 SHA-256 校验文件，独立 shasum 核对通过。
-- 自动化回归 274 项（后端 255、浏览器 E2E 18、静态 1）；另有 SAIG 真实联调 7 项；三品类 3D 样机预览按需加载，WebGL 不可用时静态降级。
+- 自动化回归 285 项（后端 266、浏览器 E2E 18、静态 1）；另有 SAIG 真实联调 7 项；三品类 3D 样机预览按需加载，WebGL 不可用时静态降级。
 
 ## 快速开始
 
@@ -83,7 +83,7 @@ scripts/sp status   # 查看 dev / test 两套环境的 /ready
 | `SAIG_MAX_CONCURRENCY` / `SAIG_RATE_PER_MIN` / `SAIG_MAX_RETRIES` | 并发上限、每分钟调用上限、文本重试上限 |
 | `SAIG_VISION_CHECK` | 生成后是否做视觉自检（1/0，只作辅助提示） |
 | `VOLC_ARK_API_KEY` / `VOLC_ARK_BASE_URL` / `VOLC_ARK_IMAGE_MODEL` | 火山方舟图像备用：SAIG 出图失败（限流、无额度、凭据或上游故障、超时、连不上）时自动改用。key 留空 = 不启用；地址默认北京区 `ark.cn-beijing.volces.com/api/v3`，模型默认 `doubao-seedream-4-0-20260415`（须是账号已开通的模型） |
-| `STREETPRINT_ALLOW_JUDGE_AI` | 评委演示会话是否允许调用收费 AI（SAIG 图像生成与「AI 拆解元素建议」），默认 0；改后需重启后端 |
+| `STREETPRINT_ALLOW_JUDGE_AI` | 评委演示会话是否实时调用收费 AI（SAIG / 火山方舟图像生成与「AI 拆解元素建议」），默认 1；设 0 则评委会话只用程序生成并在版本里写明原因；改后需重启后端 |
 | `DOUBAO_TTS_API_KEY` / `DOUBAO_TTS_MODEL` / `DOUBAO_TTS_VOICE` / `DOUBAO_TTS_SPEED` | 只在本机录制评委演示视频时用于旁白，由 `scripts/video/tts.py` 读取，产品和后端不读。为空时改用 macOS 本机语音 |
 
 前端构建变量：`VITE_API_BASE`（API 地址，默认同源）、`VITE_STATIC_DEMO`（=1 时构建线上静态演示版）。前端不需要、也不持有任何 SAIG 变量。
@@ -102,6 +102,29 @@ scripts/sp clean-test  # 停止测试栈并删除 var/test、var/test-pytest
 ```
 
 测试栈也可以单独启停：`scripts/sp start-test`、`scripts/sp stop-test`。worker 意外退出后，任务租约到期（默认 45 s）由新 worker 接手。
+
+### 公开评委模式（给外部评委用的后端）
+
+```bash
+scripts/sp start-public   # 构建前端，起后端 + worker + 前端预览：http://127.0.0.1:7224/judge（API 7225）
+scripts/sp stop-public
+```
+
+- 独立数据目录 `var/public`、独立端口 7224/7225，与开发、测试互不影响。仍只监听 127.0.0.1：**不开隧道、不部署**。对外访问要另行配置隧道或反向代理，需要用户另行授权。
+- 只开放评委演示会话：`POST /sessions`（设计师会话）和自由对话 `/ai/chat` 返回 403 `PUBLIC_JUDGE_ONLY`。直接打开产品首页会自动进入一个新的隔离演示。旧的设计师令牌也一律 403。
+- 管理令牌一律不认，即使 `.env` 里设了 `STREETPRINT_ADMIN_TOKEN`（启动日志会写明「已设置但一律不认」）。
+- 限流（在路由之前计数，超出返回 429 `RATE_LIMITED` 和 `Retry-After`）：
+
+  | 项 | 默认 | 变量 |
+  | --- | --- | --- |
+  | 每个 IP 每分钟请求 | 300 | `STREETPRINT_PUBLIC_RPM_PER_IP` |
+  | 每个 IP 每小时高成本操作 | 20 | `STREETPRINT_PUBLIC_COSTLY_PER_IP_HOUR` |
+  | 全站每小时高成本操作 | 60 | `STREETPRINT_PUBLIC_COSTLY_PER_HOUR` |
+  | 每个 IP 每小时新建演示 | 10（全站 6 倍） | `STREETPRINT_PUBLIC_DEMOS_PER_IP_HOUR` |
+
+  高成本操作指生成三套、单套重生成、九件导出、评委单题实测、AI 拆解和连通自检；评委批量重测按 8 次计。
+- 隧道后面所有请求都来自 127.0.0.1：把 `STREETPRINT_CLIENT_IP_HEADER` 设成隧道写入的访客 IP 头（例如 `CF-Connecting-IP`），按 IP 的限制才分得开；不设时所有访客算一个 IP，限制只会更严。
+- 这个模式下评委演示默认实时调用 AI（`STREETPRINT_ALLOW_JUDGE_AI=1`），费用上限就是上表的高成本次数。
 
 ## 测试
 
@@ -126,7 +149,7 @@ scripts/sp test-real   # 真实 SAIG 联调：后端 6 项 + 浏览器「只回�
 | 真实 SAIG（单独命令，默认不调用） | 7 | 7 | 0 |
 | 人工验收（原貌对照、实物打样、商业吸引力） | 3 | — | 待人工 |
 
-- 默认命令共 274 个自动用例（静态 1 + pytest 255 + E2E 18），2026-12-19 17:37 实跑：通过 274、失败 0、跳过 0。Playwright `retries: 0`，没有靠重试才通过的用例。
+- 默认命令共 285 个自动用例（静态 1 + pytest 266 + E2E 18），2026-12-19 18:17 实跑：通过 285、失败 0、跳过 0（记录 `evidence/test-runs/20261219-181727`）。Playwright `retries: 0`，没有靠重试才通过的用例。
 - 真实 SAIG 7 项 = 后端 6 项（约 7 次请求，用独立的 `var/test-real` 数据目录）+ 浏览器 REAL-01（经本后端发「只回复 SAIG OK」，1 次极小调用，需先 `scripts/sp start`）。证据写到 `evidence/saig/`。完整业务链路 REAL-02（三套 AI 方案 → 校验包）要显式运行：`cd frontend && SAIG_REAL_BUSINESS=1 npx playwright test -c playwright.real.config.ts business.spec.ts`。结果和调用次数见 [docs/saig.md](docs/saig.md#7-真实-api-测试结果2026-12-19)。
 - 打样包可以单独核验：`.venv/bin/python scripts/verify_package.py <zip>`（pypdf / pypdfium2）。
 - 线上静态版的检查命令见「线上演示版」。
@@ -196,9 +219,10 @@ saig-22-streetprint/
 - 只有后端调用，key 只在 `.env`；方舟错误里的账号号码会被脱敏。测试环境默认不调用方舟，备用路径由注入的假网关测试（`tests/api/test_volc_fallback.py`）。
 - 2026-12-19 本机实测：`doubao-seedream-5-5` 账号未开通（404，不会自动开通）；`doubao-seedream-4-0-20260415` 返回 2048×2048 图，约 19 秒。
 
-**默认关闭的能力**
+**评委演示与默认关闭的能力**
 
-- 评委演示不调用收费生成（`STREETPRINT_ALLOW_JUDGE_AI=0`）。评委页只开放有限流的「连通自检」和免费的「校验连通」（调用网关的模型列表）。
+- 评委演示默认实时调用 AI（`STREETPRINT_ALLOW_JUDGE_AI=1`）：评委 8 题实测里的生成不指定 provider，由服务端选 SAIG（未配置时选火山方舟），元素用 `/ai/brief` 拆解。
+  AI 生成失败时自动降级为程序生成重跑一次，结果和运行记录写明「AI 失败，已降级」及原因，不当作 AI 结果。设 0 则评委会话只用程序生成并标注。
 - 测试环境不调用真实 SAIG：默认测试忽略 `.env`，未显式开启时返回 403 `PROVIDER_DISABLED`。真实联调只走 `scripts/sp test-real`。
 - 完整业务链路（约 3 次图像 + 3–6 次视觉调用）要显式设 `SAIG_REAL_BUSINESS=1` 才会运行。
 - 2026-12-19 实际发往 SAIG 的请求共 40 次（image 7、chat 22、models 11），逐项见 [docs/saig.md](docs/saig.md)。
@@ -340,12 +364,12 @@ STATIC_BASE=<地址> npx playwright test -c playwright.static.config.ts         
 
 ### 关键截图
 
-真实应用截图（不是设计稿）：
+真实应用截图（不是设计稿）。截图拍摄于 2026-12-19 下午，当时创作页默认「本地程序化生成」，所以 01–05 的三套方案是程序生成（图中标「程序生成 · 非 AI」）；真实 AI 生成的三套方案见「01 SAIG AI 三套方案」。现在默认生成方式是 SAIG AI（另可选火山方舟），截图没有重拍。
 
 | 画面 | 截图 |
 | --- | --- |
-| 01 图案创作 | [evidence/01-图案创作.png](evidence/01-图案创作.png) |
-| 01 SAIG AI 三套方案 | [evidence/saig/business-01-ai-designs.png](evidence/saig/business-01-ai-designs.png) |
+| 01 图案创作（程序生成 · 非 AI，拍摄时的默认） | [evidence/01-图案创作.png](evidence/01-图案创作.png) |
+| 01 SAIG AI 三套方案（真实 AI 生成） | [evidence/saig/business-01-ai-designs.png](evidence/saig/business-01-ai-designs.png) |
 | 02 商品套用 | [evidence/02-商品套用.png](evidence/02-商品套用.png) |
 | 03 印刷检查 | [evidence/03-印刷检查.png](evidence/03-印刷检查.png) |
 | 04 素材来源 | [evidence/04-素材来源.png](evidence/04-素材来源.png) |
