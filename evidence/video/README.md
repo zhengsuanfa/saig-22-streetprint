@@ -4,7 +4,7 @@
 
 | 视频 | 文件 | 时长 | 大小 | 配音 | 本次判定 | SHA-256 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 00 · 技术架构与目录 | `00-技术架构与目录.mp4` | 2:50 | 5.9 MB | AI 合成语音 · 豆包（doubao-seed-tts-3.0 · multi_female_kefunvsheng_v3_uranus_bigtts · 语速 1） | — | `4184fa90b8e9e5bc…` |
+| 00 · 技术架构与目录 | `00-技术架构与目录.mp4` | 3:19 | 7.1 MB | AI 合成语音 · 豆包（doubao-seed-tts-3.0 · multi_female_kefunvsheng_v3_uranus_bigtts · 语速 1） | — | `e4ba3cdc92ddb95d…` |
 | 22-01 · 主题 | `22-01-主题-巴公房子.mp4` | 2:47 | 12.6 MB | AI 合成语音 · 豆包（doubao-seed-tts-3.0 · multi_female_kefunvsheng_v3_uranus_bigtts · 语速 1） | 22-01 待人工复核 | `aaecb7d1048f39f4…` |
 | 22-02 · 换题 | `22-02-换题-黎黄陂路.mp4` | 1:11 | 6.3 MB | AI 合成语音 · 豆包（doubao-seed-tts-3.0 · multi_female_kefunvsheng_v3_uranus_bigtts · 语速 1） | 22-02 通过 | `e1516f471bcca3a8…` |
 | 22-03 · 尺寸 · 明信片 | `22-03-尺寸-明信片.mp4` | 1:27 | 8.1 MB | AI 合成语音 · 豆包（doubao-seed-tts-3.0 · multi_female_kefunvsheng_v3_uranus_bigtts · 语速 1） | 22-03 通过 | `81478dc54bd4f9ac…` |

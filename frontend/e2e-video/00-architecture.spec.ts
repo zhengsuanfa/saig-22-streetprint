@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { CURSOR_SCRIPT, Director, ROOT, esc } from './director'
 
 const API = process.env.VIDEO_API || 'http://127.0.0.1:8122'
@@ -126,8 +127,23 @@ test('00 技术架构与目录', async ({ page }) => {
     await expect(probe).toBeVisible()
     await d.scrollTo(probe)
     await d.click(probe, 600)
+    await expect(probe).toBeEnabled({ timeout: 90_000 }) // the probe finished (success or timeout is shown as is)
     await expect(page.getByText(/真实可用|可用|已连通/).first()).toBeVisible({ timeout: 30_000 })
   })
+
+  // local git only (no GitHub page): tracked top-level entries, branch, recent commits and the HEAD commit's stat, read at record time
+  const git = (...a: string[]) => execFileSync('git', ['-c', 'core.quotepath=false', ...a], { cwd: ROOT, encoding: 'utf8' }).trim()
+  const tops = [...new Set(git('ls-files').split('\n').map((l) => l.split('/')[0] + (l.includes('/') ? '/' : '')))].sort((x, y) => Number(y.endsWith('/')) - Number(x.endsWith('/')) || x.localeCompare(y))
+  const branch = git('rev-parse', '--abbrev-ref', 'HEAD')
+  const log = git('log', '--format=%h %ad %s', '--date=format:%m-%d %H:%M', '-9').split('\n').map((l) => l.length > 58 ? l.slice(0, 57) + '…' : l)
+  const stat = git('show', '--stat', '--format=', 'HEAD').split('\n').pop()!.trim()
+  expect(tops).toContain('frontend/')
+  expect(tops).toContain('backend/')
+  await d.seg('git', () => d.card(`<div class="top"><b>街印</b><span>本地文件夹与 Git</span><span class="tag">00 · 技术架构与目录</span></div>
+    <h1 style="font-size:40px;margin:14px 0 14px">本机项目文件夹 · 本地提交记录</h1>
+    <div class="grid" style="grid-template-columns:0.8fr 1.4fr"><div class="box"><h3>saig-22-streetprint/（git ls-files 顶层）</h3><ul style="columns:2;list-style:none;padding-left:0">${tops.map((t) => `<li><code>${esc(t)}</code></li>`).join('')}</ul></div>
+      <div class="box"><h3>git log · 分支 ${esc(branch)}</h3><pre style="font-size:15px;line-height:1.6;margin:0;white-space:pre-wrap">${esc(log.join('\n'))}</pre>
+      <h3 style="margin-top:14px">git show --stat HEAD</h3><pre style="font-size:15px;margin:0">${esc(stat)}</pre></div></div>`))
 
   await d.seg('cmds', () => d.card(`<div class="top"><b>街印</b><span>运行与测试</span><span class="tag">00 · 技术架构与目录</span></div>
     <h1 style="font-size:44px;margin:18px 0 18px">一条命令启动、测试、补测</h1>

@@ -59,6 +59,7 @@ export class Director {
   private ffStart: number | null = null
   private notes: Record<string, unknown> = {}
   private received = 0
+  private lastT = 0
 
   constructor(page: Page, id: string) {
     this.page = page
@@ -88,6 +89,7 @@ export class Director {
     cdp.on('Page.screencastFrame', (fr: any) => {
       this.received++
       const t = fr.metadata.timestamp as number
+      this.lastT = Math.max(this.lastT, t)
       if (this.held && t - this.held.t >= 1 / FPS_CAP && this.held.t > this.last) this.write(this.held.t, this.held.data)
       this.held = null
       if (t - this.last >= 1 / FPS_CAP) this.write(t, fr.data)
@@ -195,24 +197,24 @@ export class Director {
   // ---------------------------------------------------------------- cards (title / architecture / evidence)
 
   async card(body: string, extraCss = '') {
-    const before = this.received
     await this.page.setContent(cardHtml(body, extraCss))
     await this.page.evaluate(() => document.fonts.ready)
-    await this.ensureFrame(before)
+    await this.ensureFrame(this.now())
   }
 
   /** Makes sure the screencast delivered a frame of the current screen; Chrome can stall the stream after a lost ack. */
-  private async ensureFrame(before: number) {
+  private async ensureFrame(after: number) {
+    // only a frame painted after the card was in place counts (late frames of the previous page do not)
     for (let i = 0; i < 8; i++) {
       await this.nudge()
       await this.page.waitForTimeout(120)
-      if (this.received > before) return
+      if (this.lastT > after) return
     }
     // stalled: restart the stream on the same page (the recording stays one continuous timeline)
     await this.attach(this.page)
     for (let i = 0; i < 10; i++) {
       await this.page.waitForTimeout(150)
-      if (this.received > before) return
+      if (this.lastT > after) return
       await this.nudge()
     }
     throw new Error(`视频 ${this.id}：截屏流在卡片页没有产生新帧`)
