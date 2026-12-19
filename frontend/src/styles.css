@@ -282,3 +282,15 @@ table.tbl th { background: var(--card-2); font-weight: 600; color: var(--ink-2);
   .srcitem img, .srcitem .ph { width: 80px; height: 80px; }
   .matrix .rowh { flex-direction: column; align-items: flex-start; gap: 2px; }
 }
+
+/* SAIG 状态面板（评委页、创作页共用） */
+.saig { display: flex; flex-direction: column; gap: 6px; }
+.saig b svg { vertical-align: -2px; color: var(--accent); }
+.saig-kv { display: grid; gap: 4px; margin: 6px 0 0; font-size: 14px; }
+.saig-kv > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; }
+.saig-kv dt { color: var(--ink-3, #8a7f74); }
+.saig-kv dd { margin: 0; overflow-wrap: anywhere; }
+.bad-text { color: var(--bad); }
+.ai-brief { margin-top: 10px; padding: 12px 14px; border: 1px dashed var(--accent); border-radius: 10px; background: #fffaf4; font-size: 14px; }
+.ai-brief .tags { margin-top: 6px; }
+.ai-brief ul { margin: 6px 0 0; padding-left: 18px; }

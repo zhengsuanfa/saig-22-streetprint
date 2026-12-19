@@ -1,0 +1,207 @@
+{
+  "what": "scripts/sp test-real 后端真实联调（TestClient → 本后端 → SAIG）",
+  "env": "test",
+  "dataDir": "var/test-real/run-20261219-110658",
+  "exitStatus": 0,
+  "models": {
+    "text": "qwen4-max",
+    "vision": "qwen4-max",
+    "image": "qwen-image-2.0",
+    "imageSize": "2048x2048"
+  },
+  "requestsTotal": 7,
+  "requestsOk": 6,
+  "byKind": {
+    "chat": 5,
+    "image": 1,
+    "models": 1
+  },
+  "note": "requests = 发往 SAIG 的 HTTP 请求（含 1 次故意用错误密钥的 401 分类验证、1 次免费 /models 列表）；表内无密钥、无提示词全文",
+  "results": {
+    "models": {
+      "modelCount": 17,
+      "textModelListed": true,
+      "imageModelListed": true,
+      "visionModelListed": true
+    },
+    "ping": {
+      "ok": true,
+      "reply": "SAIG OK",
+      "model": "qwen4-max",
+      "requestId": "bd26011bd77f4c9a",
+      "saigRequestId": "ping-bd26011bd77f4c9a",
+      "upstreamRequestId": "404d520d-e0d1-4277-8808-2c63691c1245, 774fb356-ff68-9544-8fcb-8a5ed6b33d25, resp_774fb356-ff68-9544-8fcb-8a5ed6b33d25",
+      "latencyMs": 2109,
+      "attempts": 1
+    },
+    "multiturn": {
+      "reply": "7",
+      "turns": 3,
+      "upstreamRequestId": "3f5dee5d-e9db-409b-8326-78eeb9a8ea8d, 7e3a7034-3014-9d15-aa54-163decc09c0c, resp_7e3a7034-3014-9d15-aa54-163decc09c0c"
+    },
+    "brief": {
+      "repairs": 0,
+      "motifs": [
+        "红砖清水墙",
+        "拱券窗套",
+        "转角圆塔",
+        "铸铁栏杆",
+        "梧桐落叶",
+        "街角路灯"
+      ],
+      "calls": 1
+    },
+    "image": {
+      "rawPx": [
+        2048,
+        2048
+      ],
+      "masterPx": [
+        3012,
+        3012
+      ],
+      "model": "qwen-image-2.0",
+      "upstreamRequestId": "5d3efe45-7e6e-4666-9b61-f345d4b50d62",
+      "effectivePpiAtDefault": {
+        "postcard": 496.8,
+        "tote-print": 311.0,
+        "magnet": 1159.2
+      },
+      "visionCheck": {
+        "status": "clear",
+        "flags": [],
+        "note": "红砖楼与红日完整居中，无文字，边缘留白充足",
+        "model": "qwen4-max",
+        "upstreamRequestId": "3e5a9a78-2644-4677-9e57-bed1b05f9c74, 8967a236-8d88-9272-993a-f7c9f76a1f45, resp_8967a236-8d88-9272-993a-f7c9f76a1f45",
+        "repairs": 0,
+        "advisory": true
+      }
+    },
+    "wrongKey": {
+      "httpStatus": 401,
+      "kind": "auth",
+      "code": "UPSTREAM_AUTH",
+      "attempts": 1,
+      "message": "SAIG 拒绝凭据（HTTP 401）：请检查服务端 SAIG_API_KEY 是否有效；不会自动重试"
+    }
+  },
+  "calls": [
+    {
+      "kind": "models",
+      "purpose": "probe:models",
+      "model": "-",
+      "status": "ok",
+      "httpStatus": 200,
+      "errorKind": "",
+      "attempts": 1,
+      "latencyMs": 386,
+      "saigRequestId": "probe-ac34b01bfb814846",
+      "upstreamRequestId": "e6e86f0b-7d61-4801-8c42-a6de5ad4813b",
+      "usage": null,
+      "at": "2026-12-19T03:07:00.067873"
+    },
+    {
+      "kind": "chat",
+      "purpose": "ping",
+      "model": "qwen4-max",
+      "status": "ok",
+      "httpStatus": 200,
+      "errorKind": "",
+      "attempts": 1,
+      "latencyMs": 2109,
+      "saigRequestId": "ping-bd26011bd77f4c9a",
+      "upstreamRequestId": "404d520d-e0d1-4277-8808-2c63691c1245, 774fb356-ff68-9544-8fcb-8a5ed6b33d25, resp_774fb356-ff68-9544-8fcb-8a5ed6b33d25",
+      "usage": {
+        "prompt_tokens": 63,
+        "completion_tokens": 33,
+        "total_tokens": 96
+      },
+      "at": "2026-12-19T03:07:02.187963"
+    },
+    {
+      "kind": "chat",
+      "purpose": "chat",
+      "model": "qwen4-max",
+      "status": "ok",
+      "httpStatus": 200,
+      "errorKind": "",
+      "attempts": 1,
+      "latencyMs": 2189,
+      "saigRequestId": "chat-2477449dd70746c2",
+      "upstreamRequestId": "3f5dee5d-e9db-409b-8326-78eeb9a8ea8d, 7e3a7034-3014-9d15-aa54-163decc09c0c, resp_7e3a7034-3014-9d15-aa54-163decc09c0c",
+      "usage": {
+        "prompt_tokens": 105,
+        "completion_tokens": 23,
+        "total_tokens": 128
+      },
+      "at": "2026-12-19T03:07:04.390470"
+    },
+    {
+      "kind": "chat",
+      "purpose": "brief",
+      "model": "qwen4-max",
+      "status": "ok",
+      "httpStatus": 200,
+      "errorKind": "",
+      "attempts": 1,
+      "latencyMs": 9955,
+      "saigRequestId": "brief-6480e7e31f4c4f10",
+      "upstreamRequestId": "596002a5-c1ea-4439-b953-3c1a07bed110, 27bc7bb3-ff5d-93df-9a61-149389ef4b29, resp_27bc7bb3-ff5d-93df-9a61-149389ef4b29",
+      "usage": {
+        "prompt_tokens": 258,
+        "completion_tokens": 687,
+        "total_tokens": 945,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        }
+      },
+      "at": "2026-12-19T03:07:14.422456"
+    },
+    {
+      "kind": "image",
+      "purpose": "test-real:image",
+      "model": "qwen-image-2.0",
+      "status": "ok",
+      "httpStatus": 200,
+      "errorKind": "",
+      "attempts": 1,
+      "latencyMs": 12425,
+      "saigRequestId": "saig-2274b3c794184bff",
+      "upstreamRequestId": "5d3efe45-7e6e-4666-9b61-f345d4b50d62",
+      "usage": null,
+      "at": "2026-12-19T03:07:26.853206"
+    },
+    {
+      "kind": "chat",
+      "purpose": "selfcheck:A",
+      "model": "qwen4-max",
+      "status": "ok",
+      "httpStatus": 200,
+      "errorKind": "",
+      "attempts": 1,
+      "latencyMs": 3859,
+      "saigRequestId": "saig-2274b3c794184bff-v",
+      "upstreamRequestId": "3e5a9a78-2644-4677-9e57-bed1b05f9c74, 8967a236-8d88-9272-993a-f7c9f76a1f45, resp_8967a236-8d88-9272-993a-f7c9f76a1f45",
+      "usage": {
+        "prompt_tokens": 718,
+        "completion_tokens": 118,
+        "total_tokens": 836
+      },
+      "at": "2026-12-19T03:07:31.783153"
+    },
+    {
+      "kind": "chat",
+      "purpose": "test-real:wrong-key",
+      "model": "qwen4-max",
+      "status": "error",
+      "httpStatus": 401,
+      "errorKind": "auth",
+      "attempts": 1,
+      "latencyMs": 260,
+      "saigRequestId": "saig-a3f5bddc48464b1d",
+      "upstreamRequestId": "6df10c88-7324-4a7f-8616-8ddbd5a06865",
+      "usage": null,
+      "at": "2026-12-19T03:07:32.311805"
+    }
+  ]
+}

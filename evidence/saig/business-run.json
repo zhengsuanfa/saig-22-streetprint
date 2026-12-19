@@ -1,0 +1,169 @@
+{
+  "what": "REAL-02 浏览器真实点击：新主题 → SAIG 三套 AI 方案 → 预检 → 正式出稿被原貌复核拦截 → 校验包（9 份 PDF）",
+  "at": "2026-12-19T03:05:18.357Z",
+  "theme": "咸安坊",
+  "projectId": "prj_9464211543554ffc",
+  "generationSeconds": 78,
+  "designs": [
+    {
+      "slot": "A",
+      "name": "朱砂街角",
+      "provider": "saig",
+      "model": "qwen-image-2.0",
+      "seed": 1000617663,
+      "requestId": "dd575eef-f55e-44ab-89b7-11cd8fbdfca7",
+      "generatedAt": "2026-12-19T03:03:45.081821",
+      "masterPx": [
+        3012,
+        3012
+      ],
+      "aiMeta": {
+        "rawPx": [
+          2048,
+          2048
+        ],
+        "rawSha256": "7ede4f56f99a7e258d5978c0cbcf754dd831444f82360f12e702074b5218337f",
+        "rawFileId": "file_c78cb5bc5ea74668",
+        "model": "qwen-image-2.0",
+        "saigRequestId": "dv_d05411b48fad48b4-a1",
+        "upstreamRequestId": "dd575eef-f55e-44ab-89b7-11cd8fbdfca7",
+        "latencyMs": 12052,
+        "layout": "framed_panel",
+        "composer": "streetprint-compose/1",
+        "upscaled": false,
+        "masterPx": 3012,
+        "visionCheck": {
+          "status": "clear",
+          "flags": [],
+          "note": "红砖建筑与树枝完整留白，未见文字，红日无截断。",
+          "model": "qwen4-max",
+          "code": null,
+          "message": null
+        }
+      },
+      "sourceCodes": [
+        "AIG-001",
+        "AIG-002"
+      ],
+      "promptSummary": "主题：武汉江岸咸安坊；朱砂木刻版画：街角透视视角，一座主体建筑位于画面中部，朱红色太阳在建筑后方，暖米色宣纸底，黑色刻刀线条加朱红平涂色块；主体居中，四周留出约 12% 纸色空白边；元素：石库门门楣、红砖清水墙、弄堂梧桐；要求：里分入口与门楣比例保持原样，画面安静克制，适合做明信片。；必须尊重历史建筑原貌，不改变建筑结构、比例与门窗形制；画面无文字、无水印、无签名、无边框"
+    },
+    {
+      "slot": "B",
+      "name": "蓝晒立面",
+      "provider": "saig",
+      "model": "qwen-image-2.0",
+      "seed": 499005726,
+      "requestId": "8d6fb208-14d4-457b-94ed-ff0ff7febec7",
+      "generatedAt": "2026-12-19T03:04:08.635661",
+      "masterPx": [
+        3200,
+        3200
+      ],
+      "aiMeta": {
+        "rawPx": [
+          2048,
+          2048
+        ],
+        "rawSha256": "2b8bf4b4ba25f9a0ed89c4ae9f600d9395edcc390e415b95048a2a3cb9a220dd",
+        "rawFileId": "file_12e05bec6dbd4a5e",
+        "model": "qwen-image-2.0",
+        "saigRequestId": "dv_973d9dec41784134-a1",
+        "upstreamRequestId": "8d6fb208-14d4-457b-94ed-ff0ff7febec7",
+        "latencyMs": 11772,
+        "layout": "blueprint_sheet",
+        "composer": "streetprint-compose/1",
+        "upscaled": false,
+        "masterPx": 3200,
+        "visionCheck": {
+          "status": "clear",
+          "flags": [],
+          "note": "蓝底线稿建筑，匾额空白无字，主体完整未截断",
+          "model": "qwen4-max",
+          "code": null,
+          "message": null
+        }
+      },
+      "sourceCodes": [
+        "AIG-003",
+        "AIG-004"
+      ],
+      "promptSummary": "主题：武汉江岸咸安坊；蓝晒（cyanotype）建筑立面正投影线稿：正立面、无透视，普鲁士蓝底白色细线，含一处细部放大圆圈；主体居中，四周留出约 12% 蓝底空白；元素：石库门门楣、红砖清水墙、弄堂梧桐；要求：里分入口与门楣比例保持原样，画面安静克制，适合做明信片。；必须尊重历史建筑原貌，不改变建筑结构、比例与门窗形制；画面无文字、无水印、无签名、无边框"
+    },
+    {
+      "slot": "C",
+      "name": "窗格节奏",
+      "provider": "saig",
+      "model": "qwen-image-2.0",
+      "seed": 1334503371,
+      "requestId": "71d8fccc-ef5a-4d72-9974-fb79b79716eb",
+      "generatedAt": "2026-12-19T03:04:41.644310",
+      "masterPx": [
+        3599,
+        3599
+      ],
+      "aiMeta": {
+        "rawPx": [
+          2048,
+          2048
+        ],
+        "rawSha256": "dcc69a90772e700b9a8ae8b424e92dd1ace891108e38bb15dc11a099f3e0ac94",
+        "rawFileId": "file_06f544eeb1254069",
+        "model": "qwen-image-2.0",
+        "saigRequestId": "dv_679408eda3b34aa1-a1",
+        "upstreamRequestId": "71d8fccc-ef5a-4d72-9974-fb79b79716eb",
+        "latencyMs": 18988,
+        "layout": "lattice_repeat",
+        "composer": "streetprint-compose/1",
+        "upscaled": false,
+        "masterPx": 3599,
+        "visionCheck": {
+          "status": "flagged",
+          "flags": [
+            "subject_cropped"
+          ],
+          "note": "无文字；边缘砖块叶片窗户被裁切，中央门完整",
+          "model": "qwen4-max",
+          "code": null,
+          "message": null
+        }
+      },
+      "sourceCodes": [
+        "AIG-005",
+        "AIG-006"
+      ],
+      "promptSummary": "主题：武汉江岸咸安坊；窗格四方连续图案单元：平面纹样、无透视，拱窗、清水红砖与梧桐叶交替排列成规整网格，米色底，砖红、朱红、墨绿三色；纹样铺满画面直到四边；元素：石库门门楣、红砖清水墙、弄堂梧桐；要求：里分入口与门楣比例保持原样，画面安静克制，适合做明信片。；必须尊重历史建筑原貌，不改变建筑结构、比例与门窗形制；画面无文字、无水印、无签名、无边框"
+    }
+  ],
+  "preflight": {
+    "status": "blocked",
+    "readyCount": 0,
+    "total": 9,
+    "blockingCheckIds": [
+      "architecture"
+    ]
+  },
+  "proofPackage": {
+    "file": "咸安坊_校验包.zip",
+    "localPath": "evidence/test-runs/saig-business/咸安坊_校验包.zip",
+    "bytes": 102765498,
+    "printPdfs": 9,
+    "mode": "proof"
+  },
+  "aiCallsInDevEnv": {
+    "env": "dev",
+    "total": 9,
+    "byKind": {
+      "chat": {
+        "ok": 6,
+        "error": 0
+      },
+      "image": {
+        "ok": 3,
+        "error": 0
+      }
+    }
+  },
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 409 (Conflict)"
+  ]
+}

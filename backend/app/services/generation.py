@@ -95,7 +95,7 @@ def _carry_version(db: Session, design: Design, ov: DesignVersion) -> DesignVers
         seed=ov.seed, request_id=ov.request_id, prompt_summary=ov.prompt_summary + "｜沿用锁定方案 " + ov.id,
         input_sources=ov.input_sources, generated_at=ov.generated_at, master_file_id=ov.master_file_id, thumb_file_id=ov.thumb_file_id,
         master_w=ov.master_w, master_h=ov.master_h, key_regions=ov.key_regions, palette=ov.palette,
-        depicts_architecture=ov.depicts_architecture, ai_generated=ov.ai_generated, is_sample=ov.is_sample,
+        depicts_architecture=ov.depicts_architecture, ai_generated=ov.ai_generated, is_sample=ov.is_sample, ai_meta=ov.ai_meta,
     )
     db.add(nv)
     db.flush()
@@ -189,7 +189,9 @@ def execute_generate_job(db: Session, job: Job) -> Dict:
             if provider == "procedural":
                 res = providers.run_procedural(design.slot, inp, settings.master_px)
             elif provider == "saig":
-                res = providers.run_saig(design.slot, prompt, seed)
+                ctx = providers.saig.CallCtx(purpose=f"generate:{design.slot}", owner_id=project.owner_id, project_id=project.id,
+                                             job_id=job.id, request_id=f"{v.id}-a{job.attempts}")
+                res = providers.run_saig(design.slot, prompt, seed, ctx)
             elif provider == "test-stub":
                 res = providers.run_test_stub(design.slot, inp, prompt, settings.master_px)
             else:
@@ -231,6 +233,25 @@ def _store_result(db: Session, project: Project, design: Design, v: DesignVersio
     v.depicts_architecture = res.depicts_architecture
     v.error = None
     kind = "ai_generated" if res.ai_generated else "procedural"
+    raw_src = None
+    ai_meta = (res.meta or {}).get("ai_meta")
+    raw_png = (res.meta or {}).get("raw_png")
+    if ai_meta and raw_png:
+        raw_file = save_bytes(db, raw_png, name=f"{ext_name}_AI原图.png", mime="image/png", kind="ai_raw", owner_id=project.owner_id, project_id=project.id)
+        ai_meta = {**ai_meta, "raw": {**ai_meta["raw"], "fileId": raw_file.id, "sha256": raw_file.sha256}}
+        raw_info = ai_meta["raw"]
+        raw_src = Source(
+            id=new_id("src"), owner_id=project.owner_id, project_id=project.id, code="", kind="ai_generated",
+            title=f"{design.slot} {design.name} v{v.number} AI 原图（{raw_info['px'][0]}×{raw_info['px'][1]}，未放大）",
+            author_or_tool=f"{res.model_version}（SAIG 图像网关）",
+            license="AI 生成内容，题面允许；印面与来源表均标注「AI 生成」；不作为史料",
+            evidence=f"任务 {job.id}｜SAIG 请求 {raw_info['saigRequestId']}｜上游请求 {raw_info['upstreamRequestId']}｜seed {res.seed}｜{res.prompt_summary[:120]}",
+            evidence_path=f"sources/{design.slot}_v{v.number}_ai_raw_{raw_file.sha256[:12]}.png", file_id=raw_file.id, sha256=raw_file.sha256,
+            acquired_at=now(), usage_scope="本项目文创打样（明信片/帆布袋/冰箱贴）", purpose="artwork",
+            ai_label=AI_LABEL_TEXT, ai_label_position="印面右下角安全区内，距裁切线 5 mm（按产品规格计算）",
+            design_version_id=v.id, is_sample=v.is_sample,
+        )
+    v.ai_meta = ai_meta
     rel_path = f"sources/{design.slot}_v{v.number}_{master.sha256[:12]}.png"
     src = Source(
         id=new_id("src"), owner_id=project.owner_id, project_id=project.id, code=next_code(db, project.id, kind), kind=kind,
@@ -246,6 +267,15 @@ def _store_result(db: Session, project: Project, design: Design, v: DesignVersio
     db.add(src)
     db.flush()
     db.add(SourceLink(source_id=src.id, design_version_id=v.id, role="artwork"))
+    if raw_src is not None:
+        raw_src.code = next_code(db, project.id, "ai_generated")  # after the master's code, so codes never collide
+        recipe = ai_meta.get("compose", {})
+        src.author_or_tool = f"{res.model_version}（SAIG）+ {recipe.get('composer', '')}（本项目代码合成）"
+        src.evidence = f"由 {raw_src.code} 合成：{recipe.get('layout', '')}，AI 像素 1:1 或缩小、未放大｜" + src.evidence
+        src.title = f"{design.slot} {design.name} v{v.number} 印刷母图（AI 原图 + 代码合成）"
+        db.add(raw_src)
+        db.flush()
+        db.add(SourceLink(source_id=raw_src.id, design_version_id=v.id, role="ai_raw"))
     for sid in v.input_sources or []:
         ref = db.get(Source, sid)
         if ref and ref.project_id == project.id:

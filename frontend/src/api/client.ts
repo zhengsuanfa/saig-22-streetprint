@@ -1,6 +1,6 @@
 // Single configurable API client. All business rules live on the server; this only transports and types.
 import type {
-  Design, ExportRec, FileRef, Job, Me, Placement, Preflight, Project, Readiness, Revision, Source, Spec, Version,
+  AiBrief, AiPing, AiStatus, Design, ExportRec, FileRef, Job, Me, Placement, Preflight, Project, Readiness, Revision, Source, Spec, Version,
 } from './types'
 
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') || ''
@@ -134,6 +134,11 @@ export async function downloadFile(url: string, filename: string): Promise<void>
 const j = <T,>(m: string, p: string, o?: Opts) => request<T>(m, p, o)
 
 export const api = {
+  aiStatus: (probe = false) => j<AiStatus>('GET', `/api/v1/ai/status${probe ? '?probe=true' : ''}`, { retries: 0, timeoutMs: 30000 }),
+  aiPing: () => j<AiPing>('POST', '/api/v1/ai/ping', { timeoutMs: 90000 }),
+  aiChat: (b: { system?: string; messages: { role: 'user' | 'assistant'; content: string }[]; maxTokens?: number }) =>
+    j<{ text: string; model: string; requestId: string; upstreamRequestId: string; latencyMs: number }>('POST', '/api/v1/ai/chat', { body: b, timeoutMs: 120000 }),
+  aiBrief: (projectId: string) => j<AiBrief>('POST', `/api/v1/ai/projects/${projectId}/brief`, { timeoutMs: 120000 }),
   health: () => j<{ status: string; version: string; env: string }>('GET', '/api/v1/health'),
   ready: () => request<Readiness>('GET', '/api/v1/ready', { retries: 0 }).catch((e: ApiError) => { throw e }),
   me: () => j<Me>('GET', '/api/v1/me', { retries: 0 }),

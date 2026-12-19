@@ -44,6 +44,13 @@ class Settings:
     saig_image_size: str
     saig_timeout_s: float
     allow_judge_ai: bool
+    saig_model: str = "qwen4-max"
+    saig_vision_model: str = "qwen4-max"
+    saig_image_timeout_s: float = 120.0
+    saig_max_concurrency: int = 2
+    saig_max_retries: int = 2
+    saig_rate_per_min: int = 20
+    saig_vision_check: bool = True
     master_px: int = 3600
     extra: Dict[str, str] = field(default_factory=dict)
 
@@ -65,7 +72,12 @@ class Settings:
 
     @property
     def saig_configured(self) -> bool:
-        return bool(self.saig_base_url and self.saig_api_key and self.saig_image_model)
+        """Text/vision chat needs base URL + key; image generation additionally needs an image model name."""
+        return bool(self.saig_base_url and self.saig_api_key)
+
+    @property
+    def saig_image_configured(self) -> bool:
+        return bool(self.saig_configured and self.saig_image_model)
 
     @property
     def is_test(self) -> bool:
@@ -94,10 +106,17 @@ def load_settings() -> Settings:
         cors_origins=[o.strip() for o in get("STREETPRINT_CORS_ORIGINS", "http://127.0.0.1:5122,http://127.0.0.1:6122").split(",") if o.strip()],
         saig_base_url=get("SAIG_BASE_URL", "").rstrip("/"),
         saig_api_key=get("SAIG_API_KEY", ""),
-        saig_image_model=get("SAIG_IMAGE_MODEL", "qwen-image-2.0"),
-        saig_image_size=get("SAIG_IMAGE_SIZE", "1328x1328"),
-        saig_timeout_s=float(get("SAIG_TIMEOUT_S", "60")),
+        saig_image_model=get("SAIG_IMAGE_MODEL", "qwen-image-2.0") or "qwen-image-2.0",
+        saig_image_size=get("SAIG_IMAGE_SIZE", "2048x2048") or "2048x2048",
+        saig_timeout_s=float(get("SAIG_TIMEOUT_S", "60") or 60),
         allow_judge_ai=get("STREETPRINT_ALLOW_JUDGE_AI", "0") == "1",
+        saig_model=get("SAIG_MODEL", "qwen4-max") or "qwen4-max",
+        saig_vision_model=get("SAIG_VISION_MODEL", "") or get("SAIG_MODEL", "qwen4-max") or "qwen4-max",
+        saig_image_timeout_s=float(get("SAIG_IMAGE_TIMEOUT_S", "120") or 120),
+        saig_max_concurrency=max(1, int(get("SAIG_MAX_CONCURRENCY", "2") or 2)),
+        saig_max_retries=min(4, max(0, int(get("SAIG_MAX_RETRIES", "2") or 2))),
+        saig_rate_per_min=max(1, int(get("SAIG_RATE_PER_MIN", "20") or 20)),
+        saig_vision_check=(get("SAIG_VISION_CHECK", "1") or "1") == "1",
         master_px=int(get("STREETPRINT_MASTER_PX", "3600")),
     )
     for d in (s.data_dir, s.files_dir, s.tmp_dir):

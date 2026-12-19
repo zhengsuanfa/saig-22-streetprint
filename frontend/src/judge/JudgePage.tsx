@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiError, apiUrl, errText, getSession, setSession, type StoredSession } from '../api/client'
 import { Dialog } from '../ui/Dialog'
 import { Logo } from '../ui/Logo'
+import SaigPanel from '../ui/SaigPanel'
 import { toast } from '../ui/toast'
 import CasesPanel from './CasesPanel'
 import DemoPanel, { type DemoState } from './DemoPanel'
@@ -251,9 +252,10 @@ export default function JudgePage() {
               <ul className="jp-status">
                 <StatusRow ok={st.status === 'ready'} name="API" value={`${st.status === 'ready' ? '就绪' : '降级'} · ${st.env} · v${st.version}`} detail={ovMs !== null ? `本次读取 ${ovMs} ms（/api/v1/judge/overview）` : ''} />
                 {Object.entries(st.providers).map(([k, p]) => (
-                  <StatusRow key={k} ok={p.state === 'ready'} off={p.state !== 'ready'} name={`生成模型 · ${p.label}`}
-                    value={p.state === 'ready' ? `就绪 · ${p.model}` : p.state === 'unconfigured' ? '未配置（未授权不调用，不冒充）' : p.state}
-                    detail={[p.cost, p.env?.length ? `需环境变量：${p.env.join('、')}` : ''].filter(Boolean).join('；')} />
+                  <StatusRow key={k} ok={p.state === 'ready' || p.health === 'available'} off={p.state === 'unconfigured' || p.health === 'configured' || p.state === 'test-only'}
+                    name={`生成模型 · ${p.label}`}
+                    value={p.state === 'ready' ? `就绪 · ${p.model}` : p.state === 'unconfigured' ? '未配置（不调用，不冒充）' : p.health ? `${p.healthLabel} · ${p.model}` : p.state}
+                    detail={[p.cost, p.state === 'unconfigured' && p.env?.length ? `需环境变量：${p.env.join('、')}` : ''].filter(Boolean).join('；')} />
                 ))}
                 {Object.entries(st.checks).map(([k, c]) => (
                   <StatusRow key={k} ok={c.ok} name={({ database: '数据库', files: '文件目录', font: '字体', worker: '任务 worker' } as Record<string, string>)[k] || k} value={c.ok ? '正常' : '异常'} detail={c.detail} />
@@ -261,6 +263,7 @@ export default function JudgePage() {
                 <StatusRow ok name="任务队列" value={`排队 ${st.queue.queued} · 执行中 ${st.queue.running}`} detail="" />
               </ul>
             )}
+            <div id="saig" style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--line)' }}><SaigPanel /></div>
           </div>
         </section>
 

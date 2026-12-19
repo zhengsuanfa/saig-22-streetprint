@@ -58,7 +58,19 @@ def version_out(db: Session, v: DesignVersion) -> Dict:
         "master": file_by_id(db, v.master_file_id), "thumb": file_by_id(db, v.thumb_file_id), "masterW": v.master_w, "masterH": v.master_h,
         "keyRegions": list(v.key_regions or []), "palette": list(v.palette or []), "aiGenerated": v.ai_generated, "isSample": v.is_sample,
         "depictsArchitecture": v.depicts_architecture, "error": v.error, "jobId": v.job_id, "review": review_out(latest_review(db, v.id)),
-        "sourceCodes": codes, "createdAt": v.created_at,
+        "sourceCodes": codes, "createdAt": v.created_at, "aiMeta": ai_meta_out(v.ai_meta),
+    }
+
+
+def ai_meta_out(meta: Optional[Dict]) -> Optional[Dict]:
+    if not meta:
+        return None
+    raw, comp, vc = meta.get("raw") or {}, meta.get("compose") or {}, meta.get("visionCheck") or {}
+    return {
+        "rawPx": raw.get("px"), "rawSha256": raw.get("sha256"), "rawFileId": raw.get("fileId"), "model": raw.get("model"),
+        "saigRequestId": raw.get("saigRequestId"), "upstreamRequestId": raw.get("upstreamRequestId"), "latencyMs": raw.get("latencyMs"),
+        "layout": comp.get("layout"), "composer": comp.get("composer"), "upscaled": comp.get("upscaled"), "masterPx": comp.get("masterPx"),
+        "visionCheck": {k: vc.get(k) for k in ("status", "flags", "note", "model", "code", "message")} if vc else None,
     }
 
 

@@ -201,6 +201,7 @@ class VersionOut(BaseModel):
     review: Optional[ReviewOut]
     sourceCodes: List[str]
     createdAt: datetime
+    aiMeta: Optional[Dict[str, Any]] = None
 
 
 class DesignOut(BaseModel):

@@ -1,5 +1,5 @@
 """Relational model. Entities: Owner, Project, Revision, Design, DesignVersion, Source, SourceLink,
-ArchitectureReview, ProductSpec, SpecVersion, Placement, Preflight, Export, Job, File, JudgeRun."""
+ArchitectureReview, ProductSpec, SpecVersion, Placement, Preflight, Export, Job, File, JudgeRun, AiCall."""
 from __future__ import annotations
 
 import uuid
@@ -133,8 +133,34 @@ class DesignVersion(Base):
     is_sample: Mapped[bool] = mapped_column(Boolean, default=False)
     error: Mapped[Optional[Any]] = mapped_column(JSON, nullable=True)
     job_id: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    # AI-only facts: raw upstream image file/size, composition recipe, advisory vision self-check (never replaces human review)
+    ai_meta: Mapped[Optional[Any]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     __table_args__ = (UniqueConstraint("design_id", "number"),)
+
+
+class AiCall(Base):
+    """One outbound SAIG request (chat / image / vision / models). Counts real paid calls; never stores keys or full prompts."""
+
+    __tablename__ = "ai_calls"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    env: Mapped[str] = mapped_column(String(8), default="dev")
+    kind: Mapped[str] = mapped_column(String(12))
+    purpose: Mapped[str] = mapped_column(String(40), default="")
+    model: Mapped[str] = mapped_column(String(80), default="")
+    request_id: Mapped[str] = mapped_column(String(64), default="", index=True)
+    upstream_request_id: Mapped[str] = mapped_column(String(160), default="")
+    owner_id: Mapped[Optional[str]] = mapped_column(String(40), nullable=True, index=True)
+    project_id: Mapped[Optional[str]] = mapped_column(String(40), nullable=True, index=True)
+    job_id: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="ok")
+    http_status: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    error_kind: Mapped[str] = mapped_column(String(24), default="")
+    attempts: Mapped[int] = mapped_column(Integer, default=1)
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+    prompt_chars: Mapped[int] = mapped_column(Integer, default=0)
+    usage: Mapped[Optional[Any]] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
 
 
 class Source(Base):

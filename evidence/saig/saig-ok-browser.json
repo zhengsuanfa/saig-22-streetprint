@@ -1,0 +1,25 @@
+{
+  "what": "REAL-01 浏览器（Playwright 真实点击 /judge「连通自检」）→ POST /api/v1/ai/ping → 本后端 → SAIG",
+  "at": "2026-12-19T03:07:37.199Z",
+  "page": "http://127.0.0.1:5122/judge",
+  "httpStatus": 200,
+  "responseHeaders": {
+    "x-request-id": "2c16f0e034dc49e1"
+  },
+  "response": {
+    "ok": true,
+    "expected": "SAIG OK",
+    "reply": "SAIG OK",
+    "model": "qwen4-max",
+    "requestId": "2c16f0e034dc49e1",
+    "saigRequestId": "ping-2c16f0e034dc49e1",
+    "upstreamRequestId": "820ddfa9-0937-4272-b1e8-0881121a1852, 8f674d01-11ba-91ce-baa9-3d0901cdc57d, resp_8f674d01-11ba-91ce-baa9-3d0901cdc57d",
+    "latencyMs": 2215,
+    "attempts": 1,
+    "at": "2026-12-19T03:07:37.042194Z",
+    "prompt": "只回复 SAIG OK"
+  },
+  "browserOtherHosts": [],
+  "consoleErrors": [],
+  "note": "响应体不含密钥；session token 未记录"
+}

@@ -33,10 +33,10 @@ export default function ExportTab() {
   const running = !!job && (job.status === 'queued' || job.status === 'running')
   const zipName = `${project.theme}_打样包.zip`
 
-  const start = async () => {
+  const start = async (mode: 'production' | 'proof' = 'production') => {
     setErr(''); setBlocked(null)
     try {
-      const out = await api.createExport(project.id, { mode: 'production', includeProof })
+      const out = await api.createExport(project.id, { mode, includeProof: mode === 'proof' ? true : includeProof })
       if (!out.job) { setLast(out.export); return }
       setJob(out.job)
       abortRef.current?.abort()
@@ -45,7 +45,7 @@ export default function ExportTab() {
       const final = await waitJob(out.job.id, setJob, ctrl.signal)
       if (final.status === 'succeeded') {
         const rec = await api.getExport(out.export.id)
-        setLast(rec); toast('打样包已生成', 'ok')
+        setLast(rec); toast(mode === 'proof' ? '校验包已生成（非正式出稿）' : '打样包已生成', 'ok')
       } else if (final.status === 'failed') setErr(`导出失败：${final.error?.message || ''}`)
       else toast('已取消导出')
       setJob(null); loadHistory()
@@ -124,7 +124,7 @@ export default function ExportTab() {
             ))}
           </div>
         )}
-        {err && <div className="banner bad" role="alert" style={{ marginTop: 12 }}><span className="grow">{err}</span><button className="btn small ghost" onClick={start}>重试</button></div>}
+        {err && <div className="banner bad" role="alert" style={{ marginTop: 12 }}><span className="grow">{err}</span><button className="btn small ghost" onClick={() => start('production')}>重试</button></div>}
         {running && job && (
           <div className="banner info" role="status" style={{ marginTop: 12 }}>
             <span className="spinner" style={{ width: 20, height: 20, margin: 0, borderWidth: 2 }} />
@@ -134,7 +134,7 @@ export default function ExportTab() {
         )}
         {last?.file && !running && (
           <div className="banner ok" style={{ marginTop: 12 }}>
-            <span className="grow">最近一次打样包：<b>{last.file.name}</b> · {(last.file.size / 1024 / 1024).toFixed(1)} MB · {last.items.length} 份 PDF · SHA-256 <span className="mono">{last.file.sha256.slice(0, 16)}…</span></span>
+            <span className="grow">{last.mode === 'proof' ? '最近一次校验包（非正式出稿）' : '最近一次打样包'}：<b>{last.file.name}</b> · {(last.file.size / 1024 / 1024).toFixed(1)} MB · {last.items.length} 份 PDF · SHA-256 <span className="mono">{last.file.sha256.slice(0, 16)}…</span></span>
             <button className="btn small outline" onClick={() => dl(last)}><Download size={16} />下载 ZIP</button>
           </div>
         )}
@@ -143,12 +143,14 @@ export default function ExportTab() {
           <div className="actions" style={{ flexWrap: 'wrap' }}>
             <button className="btn small ghost" onClick={() => setPreview(true)}><History size={16} />导出历史</button>
             <button className="btn outline" onClick={() => setPreview(true)}><FileText size={18} />预览清单</button>
-            <button className="btn primary" onClick={start} disabled={running || placements.length === 0}><Download size={20} />导出打样包</button>
+            <button className="btn primary" onClick={() => start('production')} disabled={running || placements.length === 0}><Download size={20} />导出打样包</button>
           </div>
         </div>
       </section>
 
-      <Dialog open={!!blocked} title="已阻止生产导出" onClose={() => setBlocked(null)} wide footer={<button className="btn primary" onClick={() => setBlocked(null)}>知道了</button>}>
+      <Dialog open={!!blocked} title="已阻止生产导出" onClose={() => setBlocked(null)} wide footer={<>
+        <button className="btn ghost" onClick={() => start('proof')} title="同样 9 份 PDF 与校验稿，目录与说明标明「校验包（非正式出稿）」，供印厂/复核人核对，不能当正式打样稿">导出校验包（非正式出稿）</button>
+        <button className="btn primary" onClick={() => setBlocked(null)}>知道了</button></>}>
         <div className="banner bad"><span className="grow">{blocked?.length} 件未通过预检，未生成任何生产文件。按下表逐项处理后再导出（可先下载单件校对稿核对）。</span></div>
         <table className="tbl">
           <thead><tr><th>方案</th><th>品类</th><th>问题</th><th></th></tr></thead>

@@ -12,7 +12,7 @@ from typing import Dict, List
 from sqlalchemy.orm import Session
 
 from ..config import APP_VERSION, settings
-from ..models import Export, Job, Project, now
+from ..models import Export, File, Job, Project, now
 from . import geometry as G
 from . import jobs as J
 from .generation import current_items, load_master
@@ -21,7 +21,7 @@ from .pdfgen import build_pdf, slug_for
 from .preflight import COLOR_NOTE, evaluate
 from .render import render_bleed_raster, to_jpeg_bytes
 from .sources import TEMPLATE_HEADER, latest_review, source_rows, sources_for_version, to_csv, REVIEW_LABEL
-from .storage import save_bytes
+from .storage import abs_path, save_bytes
 
 SPEC_HEADER = ["作品ID", "方案", "产品", "成品宽mm", "成品高mm", "每边出血mm", "含出血宽mm", "含出血高mm", "安全内缩mm", "dpi", "像素下限宽", "像素下限高", "PDF内图像宽px", "PDF内图像高px", "有效ppi", "色彩", "文件", "SHA256"]
 
@@ -117,7 +117,14 @@ def execute_export_job(db: Session, job: Job) -> Dict:
             "modelVersion": v.model_version, "seed": v.seed, "requestId": v.request_id, "preflight": r["status"],
             "architectureReview": ({"status": rv.status, "reviewer": rv.reviewer, "basis": rv.basis} if rv else None),
             "sources": [s.code for s in srcs],
+            "ai": (_ai_summary(v.ai_meta) if v.ai_meta else None),
         })
+        for s_ in srcs:  # AI originals travel with the package so the source table's relative paths resolve
+            if s_.kind == "ai_generated" and "_ai_raw_" in (s_.evidence_path or "") and s_.file_id:
+                key = f"{root}/{s_.evidence_path}"
+                if key not in files:
+                    fr = db.get(File, s_.file_id)
+                    files[key] = abs_path(fr).read_bytes()
         src_items.append({"item_id": iid, "design_label": label, "version_id": v.id})
     J.heartbeat(db, job, progress=0.92)
     files[f"{root}/素材来源表.csv"] = to_csv(TEMPLATE_HEADER, source_rows(db, project, src_items))
@@ -153,6 +160,16 @@ def execute_export_job(db: Session, job: Job) -> Dict:
     ex.finished_at = now()
     db.commit()
     return {"export_id": ex.id, "file_id": zf.id, "sha256": zf.sha256, "bytes": zf.size, "items": len(items_meta), "pdf_file_ids": pdf_ids}
+
+
+def _ai_summary(meta: dict) -> dict:
+    raw = meta.get("raw") or {}
+    comp = meta.get("compose") or {}
+    vc = meta.get("visionCheck") or {}
+    return {"rawPx": raw.get("px"), "rawSha256": raw.get("sha256"), "model": raw.get("model"), "saigRequestId": raw.get("saigRequestId"),
+            "upstreamRequestId": raw.get("upstreamRequestId"), "composer": comp.get("composer"), "layout": comp.get("layout"),
+            "upscaled": comp.get("upscaled"), "visionCheck": {k: vc.get(k) for k in ("status", "flags", "note", "model")} if vc else None,
+            "visionCheckIsAdvisory": True}
 
 
 def _readme(project: Project, ex: Export, items: List[Dict]) -> str:

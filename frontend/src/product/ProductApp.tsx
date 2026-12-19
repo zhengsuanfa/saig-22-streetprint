@@ -50,7 +50,9 @@ export function provenance(rev: Revision | null): { text: string; cls: string } 
   const vs = (rev?.designs || []).map((d) => d.activeVersion).filter(Boolean)
   if (!vs.length) return { text: '尚未生成', cls: 'gray' }
   if (vs.some((v) => v!.isSample)) return { text: '样本 · 预生成，非本次生成', cls: 'gray' }
-  if (vs.some((v) => v!.aiGenerated)) return { text: 'AI 生成图案', cls: '' }
+  const ai = vs.filter((v) => v!.aiGenerated).length
+  if (ai === vs.length) return { text: 'AI 生成图案（SAIG）', cls: '' }
+  if (ai) return { text: `混合：${ai} 套 AI 生成 · ${vs.length - ai} 套程序生成`, cls: '' }
   return { text: '程序生成 · 非 AI', cls: 'blue' }
 }
 
@@ -285,7 +287,7 @@ function HistoryDialog({ open, onClose, onChanged }: { open: boolean; onClose: (
         <div key={r.id} className="row" style={{ borderBottom: '1px solid var(--line)', padding: '12px 0', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ minWidth: 220 }}>
             <b className="serif" style={{ fontSize: 18 }}>第 {r.number} 轮 · {String(r.params.theme || '')}</b>
-            <div className="hint">{new Date(r.createdAt).toLocaleString()} · {r.isSample ? '样本（预生成）' : r.provider === 'procedural' ? '程序生成' : r.provider} · {r.status}</div>
+            <div className="hint">{new Date(r.createdAt).toLocaleString()} · {r.isSample ? '样本（预生成）' : r.provider === 'procedural' ? '程序生成' : r.provider === 'saig' ? 'AI 生成（SAIG）' : r.provider} · {r.status}</div>
             <div className="hint mono">{r.id}</div>
           </div>
           <div className="row" style={{ gap: 8 }}>

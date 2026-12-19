@@ -22,7 +22,14 @@
 | 409 | `LOCKED` | 方案已锁定，不能单套重试或切换版本 |
 | 409 | `EXPORT_BLOCKED` | 预检未通过，拒绝正式出稿（逐件列问题） |
 | 409 | `INCOMPLETE_SET` | 不足 3 × 3 = 9 件套用配置 |
-| 409 | `PROVIDER_NOT_CONFIGURED` | SAIG 图像网关未配置（`details.env` 为所需变量名） |
+| 409 | `PROVIDER_NOT_CONFIGURED` | SAIG 未配置（`details.env` 为所需变量名） |
+| 403 | `PROVIDER_DISABLED` | 测试环境未显式开启真实 SAIG 调用（`scripts/sp test-real` 才开启） |
+| 502 | `UPSTREAM_AUTH` / `UPSTREAM_FORBIDDEN` | SAIG 拒绝凭据（401）/ 无权使用模型（403）；不重试 |
+| 502 | `UPSTREAM_REJECTED` | SAIG 拒绝请求参数（4xx），附脱敏后的上游提示；不重试 |
+| 502 | `UPSTREAM_FAILED` / `UPSTREAM_UNAVAILABLE` | 上游 5xx / 连接失败；已按退避重试到上限 |
+| 502 | `UPSTREAM_BAD_RESPONSE` / `UPSTREAM_SCHEMA_INVALID` | 返回无法解析 / 结构化输出修复 1 次后仍不符合 Schema（不使用未校验内容） |
+| 503 | `UPSTREAM_RATE_LIMITED` | SAIG 429 或本服务每分钟上限（带 `Retry-After`） |
+| 504 | `UPSTREAM_TIMEOUT` | SAIG 超时；已按退避重试到上限 |
 | 409 | `CONFIRM_REQUIRED` | 重置演示需 `{"confirm":"RESET"}` |
 | 409 | `NOTHING_TO_UNDO` | 套用配置没有可撤销的历史 |
 | 410 | `GONE` | 签名链接过期或临时文件已清理 |
@@ -33,6 +40,15 @@
 | 500 | `INTERNAL` | 未预期错误（日志按 requestId 记录，已脱敏） |
 
 任务（`Job`）状态：`queued → running → succeeded | failed | cancelled`；上游超时等可重试错误按 `min(30, 2·1.5^(n-1))` 秒退避，最多 3 次；`POST /jobs/{id}/retry` 手动重试失败任务；`POST /jobs/{id}/cancel` 协作取消。生成与导出接受 `Idempotency-Key` 头：同键重复提交返回同一任务。
+
+## SAIG 模型接口（详见 [saig.md](saig.md)）
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/v1/ai/status?probe=true` | 公开（probe 限流 6/分） | 未配置 / 已配置未实测 / 真实可用 / 上游故障；模型名、限额、本环境调用次数；probe 调网关免费的 `GET /models` |
+| POST | `/api/v1/ai/ping` | 任一会话（3/分/会话，30/时全局） | 发送「只回复 SAIG OK」，返回真实回复、本服务 requestId、上游请求 ID、耗时 |
+| POST | `/api/v1/ai/chat` | 设计师/管理员（10/分） | 自定义 system prompt + 多轮对话（≤20 条） |
+| POST | `/api/v1/ai/projects/{id}/brief` | 项目所有者（6/分） | 结构化输出：元素与三套构图建议（JSON Schema 校验，修复 ≤1 次） |
 
 ## 接口清单（由 OpenAPI 生成）
 

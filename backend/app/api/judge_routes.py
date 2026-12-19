@@ -32,8 +32,8 @@ BRIEF = {
     "redlines": ["只用自有或公有领域素材", "AI 生成内容加标识", "历史建筑表现要尊重原貌"],
 }
 SCOPE = [
-    {"item": "主题 → 3 套不同构图/视觉语言的图案（朱砂木刻 / 蓝晒立面 / 窗格四方连续）", "state": "done", "note": "本地程序化生成，真实运行，非 AI；记录 seed、请求 ID、生成器版本"},
-    {"item": "SAIG 图像网关（AI）适配器", "state": "blocked", "note": "代码已就绪，未获授权未配置；界面显示「未配置」，不冒充"},
+    {"item": "主题 → 3 套不同构图/视觉语言的图案（朱砂木刻 / 蓝晒立面 / 窗格四方连续）", "state": "done", "note": "两条真实路径：本地程序化生成（非 AI）与 SAIG AI 生成；记录 seed、请求 ID、模型版本"},
+    {"item": "SAIG 模型网关（AI）", "state": "saig", "note": ""},
     {"item": "单套重试 / 锁定 / 切换版本 / 重开 / 历史版本", "state": "done", "note": ""},
     {"item": "3 × 3 = 9 个持久化套用配置（缩放、位移、锁定比例、居中、撤销、重置）", "state": "done", "note": "预览与出稿共用同一几何模型"},
     {"item": "mm 建模生产 PDF：TrimBox / BleedBox / 外扩 MediaBox / 裁切标记 / 出血实际延展", "state": "done", "note": ""},
@@ -42,6 +42,19 @@ SCOPE = [
     {"item": "来源表 CSV、九件 ZIP（PDF、校验稿、样机、清单、校验和、说明）", "state": "done", "note": ""},
     {"item": "真实打样 / 印厂签样", "state": "pending", "note": "需人工打印与签样"},
 ]
+def _scope():
+    from ..services import saig
+
+    st = saig.status_public()
+    row = {"item": "SAIG 模型网关（AI 文本 / 视觉 / 图像）", "state": "blocked",
+           "note": "未配置：界面与 /ready 显示「未配置」，不冒充；可用本地程序生成"}
+    if st["state"] in ("configured", "available", "upstream_error"):
+        row = {"item": "SAIG 模型网关（AI 文本 / 视觉 / 图像）", "state": "done" if st["state"] != "upstream_error" else "pending",
+               "note": f"{st['label']}：图像 {st['imageModel']}，文本/视觉 {st['textModel']}；三套可走真实 AI 生成，印面与来源表标「AI 生成」；"
+                       "评委演示默认不调用收费生成，可做「只回复 SAIG OK」连通自检"}
+    return [row if r["state"] == "saig" else r for r in SCOPE]
+
+
 FIXTURE_FILES = ["briefs.json", "print-spec.json", "expected-manifest.csv", "sources-template.csv", "cases.json", "size-check.pdf"]
 VERDICT_LABEL = {"pass": "通过", "fail": "未通过", "blocked": "阻塞", "manual": "待人工复核", "untested": "未测"}
 
@@ -52,7 +65,7 @@ def overview(db: Session = Depends(get_db)):
 
     rd = readiness(db)
     return {
-        "brief": BRIEF, "scope": SCOPE, "status": rd, "app": {"name": "街印 StreetPrint", "version": APP_VERSION, "env": settings.env},
+        "brief": BRIEF, "scope": _scope(), "status": rd, "app": {"name": "街印 StreetPrint", "version": APP_VERSION, "env": settings.env},
         "model": {"generator": providers.provider_status()},
         "demoScript": [
             {"minute": "0–1", "title": "业务问题与素材", "tab": "create", "action": "看题面与红线，加载演示：巴公房子"},

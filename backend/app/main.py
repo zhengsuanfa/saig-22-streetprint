@@ -18,6 +18,7 @@ from .config import APP_VERSION, settings
 from .api.deps import ApiError
 from .api.routes import router as product_router
 from .api.judge_routes import router as judge_router
+from .api.ai_routes import router as ai_router
 
 log = logging.getLogger("streetprint")
 if not log.handlers:
@@ -26,11 +27,11 @@ if not log.handlers:
     log.addHandler(h)
     log.setLevel(logging.INFO)
 
-SECRET_RE = re.compile(r"(sp_[A-Za-z0-9_\-]{8})[A-Za-z0-9_\-]+|(Bearer\s+)\S+|(sig=)[0-9a-f]+", re.I)
+SECRET_RE = re.compile(r"(sp_[A-Za-z0-9_\-]{8})[A-Za-z0-9_\-]+|(Bearer\s+)\S+|(sig=)[0-9a-f]+|(sk-[A-Za-z0-9]{3})[A-Za-z0-9_\-]{8,}", re.I)
 
 
 def redact(s: str) -> str:
-    return SECRET_RE.sub(lambda m: (m.group(1) + "…") if m.group(1) else ((m.group(2) or m.group(3)) + "***"), s)
+    return SECRET_RE.sub(lambda m: (m.group(1) + "…") if m.group(1) else ((m.group(2) or m.group(3) or m.group(4)) + "***"), s)
 
 
 app = FastAPI(
@@ -108,6 +109,7 @@ async def http_error_handler(request: Request, exc: StarletteHTTPException):
 
 app.include_router(product_router)
 app.include_router(judge_router)
+app.include_router(ai_router)
 
 
 @app.get("/", include_in_schema=False)

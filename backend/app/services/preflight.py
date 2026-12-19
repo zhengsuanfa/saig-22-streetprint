@@ -105,6 +105,14 @@ def evaluate(
     else:
         checks.append(_check("ai_label", "AI 标识", "na", "本方案不含 AI 生成内容（程序生成/自有），无需 AI 标识", blocking=False))
 
+    vc = (version.ai_meta or {}).get("visionCheck") if version.ai_generated else None
+    if vc and vc.get("status") == "flagged":
+        names = {"has_text": "画面疑似有文字", "text_garbled": "文字疑似乱码", "subject_cropped": "主体疑似被边缘截断"}
+        checks.append(_check("ai_selfcheck", "AI 视觉自检（辅助）", "warn", "；".join(names.get(f, f) for f in vc.get("flags", [])) + f"｜{vc.get('note', '')}｜仅辅助提示，请人工确认", blocking=False))
+    elif vc and vc.get("status") == "clear":
+        checks.append(_check("ai_selfcheck", "AI 视觉自检（辅助）", "pass", f"未发现文字/乱码/截断｜{vc.get('note', '')}｜仅辅助提示，不替代人工复核", blocking=False))
+    elif vc and vc.get("status") == "error":
+        checks.append(_check("ai_selfcheck", "AI 视觉自检（辅助）", "warn", f"自检未完成：{vc.get('message', '')}（不影响出稿判断，请人工检查）", blocking=False))
     if project.preserve_architecture and version.depicts_architecture:
         rv = latest_review(db, version.id)
         if rv and rv.status in ("approved", "not_applicable"):

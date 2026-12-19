@@ -21,6 +21,7 @@ export interface KeyRegion { name: string; box: [number, number, number, number]
 
 export interface Version {
   id: string; designId: string; number: number; status: 'pending' | 'ready' | 'failed' | 'cancelled'; provider: string; modelVersion: string
+  aiMeta?: AiMeta | null
   seed: number | null; requestId: string; promptSummary: string; generatedAt: string | null; master: FileRef | null; thumb: FileRef | null
   masterW: number; masterH: number; keyRegions: KeyRegion[]; palette: string[]; aiGenerated: boolean; isSample: boolean
   depictsArchitecture: boolean; error: { code: string; message: string } | null; jobId: string | null; review: Review | null
@@ -85,10 +86,40 @@ export interface ExportRec {
 
 export interface BlockedItem { slot: string; design: string; product: string; productLabel: string; placementId: string; problems: { id: string; label: string; detail: string }[] }
 
+export interface ProviderInfo {
+  state: string; label: string; model: string; cost?: string; env?: string[]
+  health?: string; healthLabel?: string; textModel?: string; visionModel?: string; lastOkAt?: string | null; lastError?: { at: string; code: string; message: string } | null
+}
+
+export interface AiMeta {
+  rawPx: [number, number] | null; rawSha256: string | null; rawFileId: string | null; model: string | null; saigRequestId: string | null
+  upstreamRequestId: string | null; latencyMs: number | null; layout: string | null; composer: string | null; upscaled: boolean | null; masterPx: number | null
+  visionCheck: { status: string; flags?: string[]; note?: string; model?: string; code?: string; message?: string } | null
+}
+
+export interface AiStatus {
+  state: 'unconfigured' | 'configured' | 'available' | 'upstream_error' | 'disabled_in_test'; label: string
+  lastOkAt: string | null; lastCheckedAt: string | null; lastError: { at: string; kind: string; code: string; httpStatus: number | null; message: string } | null
+  textModel: string; visionModel: string; imageModel: string; imageSize: string; timeoutS: number; imageTimeoutS: number
+  maxConcurrency: number; maxRetries: number; ratePerMin: number; env: string[]; frontendHoldsKey: boolean
+  probe: null | { ok: boolean; modelCount?: number; textModelListed?: boolean; imageModelListed?: boolean; visionModelListed?: boolean; code?: string; message?: string }
+  calls: { env: string; total: number; byKind: Record<string, { ok: number; error: number }> }
+}
+
+export interface AiPing {
+  ok: boolean; expected: string; reply: string; model: string; requestId: string; saigRequestId: string; upstreamRequestId: string
+  latencyMs: number; attempts: number; at: string; prompt: string
+}
+
+export interface AiBrief {
+  suggestion: { motifs: string[]; styleNotes: { A: string; B: string; C: string }; cautions: string[] }
+  repairs: number; model: string; requestId: string; aiGenerated: boolean; note: string
+}
+
 export interface Readiness {
   status: 'ready' | 'degraded'; env: string; version: string
   checks: Record<string, { ok: boolean; detail: string }>
-  providers: Record<string, { state: string; label: string; model: string; cost?: string; env?: string[] }>
+  providers: Record<string, ProviderInfo>
   queue: { queued: number; running: number }
 }
 

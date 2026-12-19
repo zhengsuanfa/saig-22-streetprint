@@ -1,7 +1,8 @@
 """Image generation providers (server-side adapters).
 
 procedural  local code-drawn artwork, always available, NOT AI (source kind: procedural / 自有)
-saig        OpenAI-compatible image gateway (SAIG_BASE_URL / SAIG_API_KEY / SAIG_IMAGE_MODEL); AI content, must be labelled
+saig        SAIG gateway via services/saig.py (image + advisory vision self-check), composed by services/compose.py;
+            AI content, labelled on the print surface and in the source table
 test-stub   only when STREETPRINT_ENV=test: deterministic fake *AI* provider for exercising the AI-label path in tests
 """
 from __future__ import annotations
@@ -17,15 +18,14 @@ import httpx
 from PIL import Image
 
 from ..config import settings
-from . import procedural
+from . import compose, procedural, saig
 from .jobs import FatalError, RetryableError
 
 STYLE_PROMPTS = {
-    "A": "朱砂木刻版画风格，暖米色纸底，朱红色太阳，刻刀线条与平涂色块，街角视角",
-    "B": "蓝晒（cyanotype）建筑立面图风格，普鲁士蓝底白色线稿，含细部放大圆圈与图签",
-    "C": "窗格节奏四方连续图案，米色底，拱窗、砖块与梧桐叶交替排列，无透视",
+    "A": "朱砂木刻版画：街角透视视角，一座主体建筑位于画面中部，朱红色太阳在建筑后方，暖米色宣纸底，黑色刻刀线条加朱红平涂色块；主体居中，四周留出约 12% 纸色空白边",
+    "B": "蓝晒（cyanotype）建筑立面正投影线稿：正立面、无透视，普鲁士蓝底白色细线，含一处细部放大圆圈；主体居中，四周留出约 12% 蓝底空白",
+    "C": "窗格四方连续图案单元：平面纹样、无透视，拱窗、清水红砖与梧桐叶交替排列成规整网格，米色底，砖红、朱红、墨绿三色；纹样铺满画面直到四边",
 }
-
 
 @dataclass
 class ProviderResult:
@@ -43,14 +43,23 @@ class ProviderResult:
 
 
 def provider_status() -> Dict[str, Dict]:
+    st = saig.status_public()
+    usable = st["state"] in ("configured", "available", "upstream_error")
     return {
         "procedural": {"state": "ready", "label": "本地程序化生成（非 AI）", "model": procedural.GENERATOR_VERSION, "cost": "免费，本机运行"},
         "saig": {
-            "state": "configured" if settings.saig_configured else "unconfigured",
-            "label": "SAIG 图像网关（AI）",
-            "model": settings.saig_image_model if settings.saig_configured else "",
-            "cost": "按网关计费；未授权前不调用",
-            "env": ["SAIG_BASE_URL", "SAIG_API_KEY", "SAIG_IMAGE_MODEL"],
+            # configured = can be called; health = what the last real call said (真实可用 / 上游故障 / 尚未实测)
+            "state": "configured" if usable else st["state"],
+            "health": st["state"],
+            "healthLabel": st["label"],
+            "label": "SAIG 图像网关（AI 生成）",
+            "model": settings.saig_image_model if usable else "",
+            "textModel": st["textModel"],
+            "visionModel": st["visionModel"],
+            "lastOkAt": st.get("lastOkAt"),
+            "lastError": st.get("lastError"),
+            "cost": "按网关计费：每套 1 次图像调用 + 1 次视觉自检；评委演示默认不调用",
+            "env": ["SAIG_BASE_URL", "SAIG_API_KEY", "SAIG_IMAGE_MODEL", "SAIG_MODEL"],
         },
         **({"test-stub": {"state": "test-only", "label": "测试桩（仅测试环境）", "model": "test-stub/1"}} if settings.is_test else {}),
     }
@@ -64,7 +73,7 @@ def build_prompt(slot: str, theme: str, motifs: List[str], requirements: str, co
         parts.append("要求：" + requirements[:120])
     if preserve:
         parts.append("必须尊重历史建筑原貌，不改变建筑结构、比例与门窗形制" + (f"；{constraints[:80]}" if constraints else ""))
-    parts.append("画面无文字、无水印、无签名")
+    parts.append("画面无文字、无水印、无签名、无边框")
     return "；".join(parts)
 
 
@@ -85,56 +94,83 @@ def run_procedural(slot: str, inp: procedural.GenInput, size: int) -> ProviderRe
     )
 
 
-AI_DEFAULT_REGIONS = [{"name": "画面中心（AI 图默认关键区）", "box": [0.22, 0.25, 0.78, 0.75]}]
+VISION_SCHEMA = {
+    "type": "object",
+    "required": ["has_text", "subject_cropped", "note"],
+    "properties": {
+        "has_text": {"type": "boolean"},
+        "text_garbled": {"type": "boolean"},
+        "subject_cropped": {"type": "boolean"},
+        "note": {"type": "string", "maxLength": 80},
+    },
+}
+VISION_PROMPT = (
+    "你是印前辅助检查员。看这张文创图案草图，只输出 JSON：has_text 画面里是否出现文字或像文字的笔画；"
+    "text_garbled 若有文字是否为乱码或错字（没有文字填 false）；subject_cropped 主体是否被画面边缘截断；"
+    "note 不超过 30 字的说明。只做辅助提示，不判断历史准确性。"
+)
 
 
-def run_saig(slot: str, prompt: str, seed: int) -> ProviderResult:
-    if not settings.saig_configured:
-        raise FatalError("PROVIDER_NOT_CONFIGURED", "SAIG 图像网关未配置（缺 SAIG_BASE_URL / SAIG_API_KEY / SAIG_IMAGE_MODEL）")
-    url = f"{settings.saig_base_url}/images/generations"
-    body = {"model": settings.saig_image_model, "prompt": prompt, "n": 1, "size": settings.saig_image_size.replace("x", "*") if "qwen" in settings.saig_image_model else settings.saig_image_size, "seed": seed}
-    headers = {"Authorization": f"Bearer {settings.saig_api_key}", "Content-Type": "application/json"}
-    t0 = time.time()
+def vision_selfcheck(img: Image.Image, ctx: saig.CallCtx) -> Dict:
+    """Advisory only: flags text/garbled text/cropped subject. Never blocks, never replaces the human architecture review."""
+    if not settings.saig_vision_check:
+        return {"status": "off", "note": "SAIG_VISION_CHECK=0，未做视觉自检"}
+    small = img.convert("RGB").copy()
+    small.thumbnail((768, 768))
+    buf = io.BytesIO()
+    small.save(buf, "JPEG", quality=85)
     try:
-        with httpx.Client(timeout=settings.saig_timeout_s) as cli:
-            r = cli.post(url, json=body, headers=headers)
-    except httpx.TimeoutException:
-        raise RetryableError("UPSTREAM_TIMEOUT", f"SAIG 网关超时（>{settings.saig_timeout_s:g}s）")
-    except httpx.HTTPError as e:
-        raise RetryableError("UPSTREAM_UNAVAILABLE", f"SAIG 网关连接失败：{type(e).__name__}")
-    rid = r.headers.get("x-request-id") or r.headers.get("request-id") or ""
-    if r.status_code in (401, 403):
-        raise FatalError("UPSTREAM_AUTH", f"SAIG 网关拒绝凭据（HTTP {r.status_code}）")
-    if r.status_code == 429 or r.status_code >= 500:
-        raise RetryableError("UPSTREAM_FAILED", f"SAIG 网关 HTTP {r.status_code}")
-    if r.status_code >= 400:
-        raise FatalError("UPSTREAM_REJECTED", f"SAIG 网关拒绝请求（HTTP {r.status_code}）", details=r.text[:300])
-    data = r.json()
-    rid = rid or str(data.get("id") or data.get("request_id") or "")
-    item = (data.get("data") or [{}])[0]
-    if item.get("b64_json"):
-        raw = base64.b64decode(item["b64_json"])
-    elif item.get("url"):
-        try:
-            with httpx.Client(timeout=settings.saig_timeout_s) as cli:
-                raw = cli.get(item["url"]).content
-        except httpx.HTTPError:
-            raise RetryableError("UPSTREAM_FAILED", "下载生成图失败")
-    else:
-        raise FatalError("UPSTREAM_BAD_RESPONSE", "网关返回中没有图像")
-    img = Image.open(io.BytesIO(raw)).convert("RGB")
+        out = saig.vision_json(VISION_PROMPT, buf.getvalue(), VISION_SCHEMA, ctx=ctx)
+    except saig.SaigError as e:
+        return {"status": "error", "code": e.code, "message": e.message[:120], "model": settings.saig_vision_model}
+    d = out["data"]
+    flags = [k for k in ("has_text", "text_garbled", "subject_cropped") if d.get(k)]
+    return {"status": "flagged" if flags else "clear", "flags": flags, "note": str(d.get("note", ""))[:80], "model": settings.saig_vision_model,
+            "upstreamRequestId": out["calls"][-1]["upstreamRequestId"], "repairs": out["repairs"], "advisory": True}
+
+
+def run_saig(slot: str, prompt: str, seed: int, ctx: Optional[saig.CallCtx] = None) -> ProviderResult:
+    """Real AI path: SAIG text-to-image -> honest composition (no upscaling) -> advisory vision self-check."""
+    ctx = ctx or saig.CallCtx(purpose=f"generate:{slot}")
+    try:
+        res = saig.image(prompt, ctx=ctx, seed=seed)
+    except saig.SaigError as e:
+        if e.retryable:
+            raise RetryableError(e.code, e.message)
+        raise FatalError(e.code, e.message, details=e.as_details())
+    try:
+        raw = Image.open(io.BytesIO(res.raw))
+        raw.load()
+    except Exception:
+        raise FatalError("UPSTREAM_BAD_RESPONSE", "SAIG 返回的不是可解码图像")
+    raw = raw.convert("RGB")
+    comp = compose.compose(slot, raw, seed)
+    vctx = saig.CallCtx(purpose=f"selfcheck:{slot}", owner_id=ctx.owner_id, project_id=ctx.project_id, job_id=ctx.job_id, request_id=ctx.request_id + "-v")
+    check = vision_selfcheck(raw, vctx)
+    raw_png = io.BytesIO()
+    raw.save(raw_png, "PNG")
     return ProviderResult(
-        image=img,
+        image=comp.image,
         provider="saig",
-        model_version=str(data.get("model") or settings.saig_image_model),
-        request_id=rid or f"saig-{uuid.uuid4().hex[:10]}",
+        model_version=res.model,
+        request_id=res.upstream_id or res.request_id,
         seed=seed,
         prompt_summary=prompt[:300],
         ai_generated=True,
-        key_regions=AI_DEFAULT_REGIONS,
-        palette=[],
+        key_regions=comp.key_regions,
+        palette=comp.palette,
         depicts_architecture=True,
-        meta={"latency_ms": int((time.time() - t0) * 1000)},
+        meta={
+            "latency_ms": res.latency_ms,
+            "raw_png": raw_png.getvalue(),
+            "ai_meta": {
+                "raw": {"px": list(raw.size), "model": res.model, "sizeRequested": res.size_requested, "saigRequestId": res.request_id,
+                        "upstreamRequestId": res.upstream_id, "latencyMs": res.latency_ms, "attempts": res.attempts},
+                "compose": comp.recipe,
+                "visionCheck": check,
+                "prompt": prompt[:1500],
+            },
+        },
     )
 
 

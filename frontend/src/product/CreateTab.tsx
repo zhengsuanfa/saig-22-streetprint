@@ -1,7 +1,7 @@
-import { ArrowRight, Check, LayoutGrid, List, Lock, MoreHorizontal, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Unlock, Upload, X } from 'lucide-react'
+import { ArrowRight, Check, LayoutGrid, List, Lock, MoreHorizontal, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Sparkles, Unlock, Upload, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, errText, waitJob } from '../api/client'
-import type { Design, Job, Source, Version } from '../api/types'
+import type { AiBrief, Design, Job, Source, Version } from '../api/types'
 import { Dialog } from '../ui/Dialog'
 import { toast } from '../ui/toast'
 import { provenance, useApp } from './ProductApp'
@@ -28,6 +28,9 @@ export default function CreateTab() {
   const [refSel, setRefSel] = useState<string[]>([])
   const [upload, setUpload] = useState(false)
   const [jobErr, setJobErr] = useState<{ job: Job; text: string } | null>(null)
+  const [brief, setBrief] = useState<AiBrief | null>(null)
+  const [briefBusy, setBriefBusy] = useState(false)
+  const [briefErr, setBriefErr] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const isNew = !project || param('new') === '1'
   const slot = (param('slot') as 'A' | 'B' | 'C') || 'A'
@@ -56,6 +59,16 @@ export default function CreateTab() {
   }, [revision?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => abortRef.current?.abort(), [])
+
+  useEffect(() => {
+    if (revision?.provider === 'saig' && ready?.providers?.saig?.state === 'configured') setProvider('saig')
+  }, [revision?.id, ready?.providers?.saig?.state]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const askBrief = async () => {
+    if (!project) return
+    setBriefBusy(true); setBriefErr(null)
+    try { setBrief(await api.aiBrief(project.id)) } catch (e) { setBriefErr(errText(e)) } finally { setBriefBusy(false) }
+  }
 
   const dirty = useMemo(() => {
     if (isNew || !project) return form.theme.trim() !== ''
@@ -153,6 +166,7 @@ export default function CreateTab() {
 
   const running = !!genJob && (genJob.status === 'queued' || genJob.status === 'running')
   const saig = ready?.providers?.saig
+  const saigOk = saig?.state === 'configured'
   const designs = isNew ? [] : revision?.designs || []
   const sel = designs.find((d) => d.slot === slot) || designs[0]
   const prov = provenance(isNew ? null : revision)
@@ -183,6 +197,31 @@ export default function CreateTab() {
             </span>
           </div>
           {errors.motifs && <div className="err">{errors.motifs}</div>}
+          {!isNew && saigOk && (
+            <div style={{ marginTop: 8 }}>
+              <button type="button" className="btn small ghost" onClick={askBrief} disabled={briefBusy} title="SAIG 文本模型按 JSON Schema 输出元素建议（约 1 次文本调用）">
+                {briefBusy ? <span className="spinner" style={{ width: 16, height: 16, margin: 0, borderWidth: 2 }} /> : <Sparkles size={16} aria-hidden="true" />}AI 拆解元素建议</button>
+              {briefErr && <div className="err" role="alert">{briefErr}</div>}
+            </div>
+          )}
+          {brief && (
+            <div className="ai-brief" role="region" aria-label="AI 元素建议" data-testid="ai-brief">
+              <div className="row between wrap"><b>AI 建议（{brief.model}）</b><button type="button" className="iconbtn" aria-label="关闭 AI 建议" onClick={() => setBrief(null)}><X size={16} /></button></div>
+              <div className="tags">
+                {brief.suggestion.motifs.map((m) => (
+                  <button type="button" key={m} className={`chip ${form.motifs.includes(m) ? '' : 'gray'}`} style={{ border: 0, cursor: 'pointer', minHeight: 32 }} disabled={form.motifs.includes(m) || form.motifs.length >= 8}
+                    onClick={() => setForm({ ...form, motifs: [...form.motifs, m.slice(0, 20)] })} aria-label={`采用元素 ${m}`}>{form.motifs.includes(m) ? '✓ ' : '+ '}{m}</button>
+                ))}
+              </div>
+              <ul>
+                <li>A 朱砂木刻：{brief.suggestion.styleNotes.A}</li>
+                <li>B 蓝晒立面：{brief.suggestion.styleNotes.B}</li>
+                <li>C 窗格图案：{brief.suggestion.styleNotes.C}</li>
+                {brief.suggestion.cautions.map((c) => <li key={c} className="bad-text">需核对：{c}</li>)}
+              </ul>
+              <div className="hint">{brief.note}；点元素才会加入（需保存条件后再生成）。请求 {brief.requestId}{brief.repairs ? ` · 修复 ${brief.repairs} 次` : ''}</div>
+            </div>
+          )}
 
           <label className="f" htmlFor="req">创作要求</label>
           <textarea id="req" className="input" style={{ minHeight: 92 }} value={form.requirements} maxLength={100} aria-invalid={!!errors.requirements} placeholder="保留街角轮廓与铁艺阳台，突出砖墙的肌理。"
@@ -227,9 +266,11 @@ export default function CreateTab() {
           <label className="f" htmlFor="provider">生成方式</label>
           <select id="provider" className="input select" value={provider} onChange={(e) => setProvider(e.target.value)}>
             <option value="procedural">本地程序化生成（非 AI · 免费 · 可复现）</option>
-            <option value="saig" disabled={saig?.state !== 'configured'}>SAIG 图像网关（AI）{saig?.state !== 'configured' ? ' — 未配置' : ''}</option>
+            <option value="saig" disabled={!saigOk}>SAIG AI 生成（{saigOk ? `${saig?.model} · ${saig?.healthLabel || '已配置'}` : '未配置'}）</option>
           </select>
-          {saig?.state !== 'configured' && <div className="hint" style={{ marginTop: 6 }}>AI 网关未配置（需 {(saig?.env || ['SAIG_BASE_URL', 'SAIG_API_KEY']).join('、')}），不会伪装成 AI 结果。</div>}
+          {!saigOk && <div className="hint" style={{ marginTop: 6 }}>AI 网关未配置（需 {(saig?.env || ['SAIG_BASE_URL', 'SAIG_API_KEY']).join('、')}），不会伪装成 AI 结果。</div>}
+          {saigOk && provider === 'saig' && <div className="hint" style={{ marginTop: 6 }} data-testid="ai-cost">AI 生成：每套 1 次图像调用 + 1 次视觉自检（辅助），三套约 6 次，按网关计费。结果在印面与来源表标注「AI 生成」；涉及真实建筑仍须人工原貌复核。</div>}
+          {saig?.health === 'upstream_error' && <div className="hint bad-text" style={{ marginTop: 6 }}>SAIG 最近一次调用失败：{saig.lastError?.message}</div>}
 
           <button className="btn outline block" style={{ marginTop: 22, minHeight: 56, fontSize: 20 }} disabled={busy || running} type="submit">
             {busy || running ? <span className="spinner" style={{ width: 20, height: 20, margin: 0, borderWidth: 2 }} /> : <RefreshCw size={22} />}
@@ -280,7 +321,7 @@ export default function CreateTab() {
           </div>
         ) : (
           <div className={`designs ${view === 'list' ? 'list' : ''}`}>
-            {designs.map((d) => <DesignCard key={d.id} d={d} selected={sel?.id === d.id} list={view === 'list'} onSelect={() => setParam('slot', d.slot)} onFollow={follow} />)}
+            {designs.map((d) => <DesignCard key={d.id} d={d} selected={sel?.id === d.id} list={view === 'list'} onSelect={() => setParam('slot', d.slot)} onFollow={follow} provider={d.activeVersion?.provider === 'saig' && saigOk ? 'saig' : provider} />)}
           </div>
         )}
 
@@ -296,7 +337,7 @@ export default function CreateTab() {
   )
 }
 
-function DesignCard({ d, selected, list, onSelect, onFollow }: { d: Design; selected: boolean; list: boolean; onSelect: () => void; onFollow: (jobId: string) => void }) {
+function DesignCard({ d, selected, list, onSelect, onFollow, provider }: { d: Design; selected: boolean; list: boolean; onSelect: () => void; onFollow: (jobId: string) => void; provider: string }) {
   const { reload, genJob } = useApp()
   const [menu, setMenu] = useState(false)
   const [info, setInfo] = useState(false)
@@ -308,7 +349,7 @@ function DesignCard({ d, selected, list, onSelect, onFollow }: { d: Design; sele
 
   const regen = async () => {
     setMenu(false)
-    try { const out = await api.regenerate(d.id, { provider: 'procedural' }); await reload({ quiet: true }); onFollow(out.job.id) } catch (e) { toast(errText(e), 'bad') }
+    try { const out = await api.regenerate(d.id, { provider }); await reload({ quiet: true }); onFollow(out.job.id) } catch (e) { toast(errText(e), 'bad') }
   }
   const toggleLock = async () => {
     setMenu(false)
@@ -331,7 +372,8 @@ function DesignCard({ d, selected, list, onSelect, onFollow }: { d: Design; sele
         {selected && <span className="check" aria-hidden="true"><Check size={18} /></span>}
         {d.locked && <span className="lock chip" style={{ background: '#fff' }}><Lock size={14} />已锁定</span>}
         {v?.isSample && <span className="chip gray" style={{ position: 'absolute', left: 10, bottom: 10, fontSize: 12 }}>样本 · 非本次生成</span>}
-        {v?.aiGenerated && <span className="chip" style={{ position: 'absolute', right: 10, bottom: 10, fontSize: 12 }}>AI 生成</span>}
+        {v?.aiGenerated && <span className="chip" style={{ position: 'absolute', right: 10, bottom: 10, fontSize: 12 }} data-testid="badge-ai">AI 生成</span>}
+        {v && v.status === 'ready' && !v.aiGenerated && !v.isSample && <span className="chip blue" style={{ position: 'absolute', right: 10, bottom: 10, fontSize: 12 }} data-testid="badge-procedural">程序生成 · 非 AI</span>}
       </button>
       <div>
         <div className="meta" style={{ position: 'relative' }}>
@@ -368,6 +410,9 @@ function DesignCard({ d, selected, list, onSelect, onFollow }: { d: Design; sele
                   <tr><th>输入来源</th><td>{x.sourceCodes.join('、') || '—'}</td></tr>
                   <tr><th>原貌审核</th><td>{x.review ? `${x.review.statusLabel}${x.review.reviewer ? ` · ${x.review.reviewer}` : ''}` : '不涉及'}</td></tr>
                   {x.master && <tr><th>母版 SHA-256</th><td className="mono">{x.master.sha256}</td></tr>}
+                  {x.aiMeta && <tr><th>AI 原图</th><td className="mono">{x.aiMeta.rawPx?.join('×')} px · {x.aiMeta.model} · 未放大，{x.aiMeta.layout === 'lattice_repeat' ? '3×3 平移重复' : '居中合成'}为 {x.aiMeta.masterPx} px 母版<br />SHA-256 {x.aiMeta.rawSha256}</td></tr>}
+                  {x.aiMeta && <tr><th>上游请求 ID</th><td className="mono">{x.aiMeta.upstreamRequestId || '—'}（{x.aiMeta.latencyMs} ms）</td></tr>}
+                  {x.aiMeta?.visionCheck && <tr><th>视觉自检（辅助）</th><td>{({ clear: '未发现文字/截断', flagged: `提示：${(x.aiMeta.visionCheck.flags || []).join('、')}`, error: `未完成：${x.aiMeta.visionCheck.message || ''}`, off: '未开启' } as Record<string, string>)[x.aiMeta.visionCheck.status] || x.aiMeta.visionCheck.status}{x.aiMeta.visionCheck.note ? ` · ${x.aiMeta.visionCheck.note}` : ''} · 不替代人工复核</td></tr>}
                 </tbody>
               </table>
             </div>

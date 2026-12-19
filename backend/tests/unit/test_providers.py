@@ -72,6 +72,7 @@ def gateway(monkeypatch):
     monkeypatch.setattr(settings, "saig_api_key", FAKE_KEY)
     monkeypatch.setattr(settings, "saig_image_model", "fake-image-1")
     monkeypatch.setattr(settings, "saig_timeout_s", 1.0)
+    monkeypatch.setattr(settings, "saig_image_timeout_s", 1.0)
     _Gateway.seen = []
     yield _Gateway
     srv.shutdown()
@@ -91,9 +92,15 @@ def test_saig_success_is_marked_ai(gateway):
     assert providers.provider_status()["saig"]["state"] == "configured"
     res = providers.run_saig("B", providers.build_prompt("B", "测试街", ["红砖"], "", "", True), 777)
     assert res.ai_generated and res.provider == "saig" and res.model_version == "fake-image-1"
-    assert res.request_id == "gw-hdr-42" and res.seed == 777 and res.image.size == (640, 640)
+    assert res.request_id.startswith("gw-hdr-42") and res.seed == 777
+    # composed master: AI pixels pasted 1:1 (never upscaled), so the master is the panel size / panel fraction
+    meta = res.meta["ai_meta"]
+    assert meta["raw"]["px"] == [640, 640] and meta["compose"]["upscaled"] is False and meta["compose"]["aiScale"] == 1.0
+    assert res.image.size == (1000, 1000)
     assert res.key_regions and res.depicts_architecture
-    sent = gateway.seen[-1]
+    # the advisory vision self-check never fails the generation (fake gateway has no chat endpoint -> recorded as error)
+    assert meta["visionCheck"]["status"] in ("error", "clear", "flagged")
+    sent = [c for c in gateway.seen if "prompt" in c["body"]][-1]  # the image call (the last POST is the vision self-check)
     assert sent["auth"] == f"Bearer {FAKE_KEY}" and "尊重历史建筑原貌" in sent["body"]["prompt"]
     assert FAKE_KEY not in json.dumps(providers.provider_status(), ensure_ascii=False)
 

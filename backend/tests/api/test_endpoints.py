@@ -145,7 +145,7 @@ def test_provider_validation(app_client, designer):
     p = H.create_project(app_client, designer, "生成服务测试")
     url = f"/api/v1/projects/{p['id']}/generations"
     err = assert_error(app_client.post(url, json={"provider": "saig"}, headers=designer), 409, "PROVIDER_NOT_CONFIGURED")
-    assert set(err["details"]["env"]) == {"SAIG_BASE_URL", "SAIG_API_KEY", "SAIG_IMAGE_MODEL"}
+    assert set(err["details"]["env"]) == {"SAIG_BASE_URL", "SAIG_API_KEY", "SAIG_IMAGE_MODEL", "SAIG_MODEL"}
     assert_error(app_client.post(url, json={"provider": "midjourney"}, headers=designer), 422, "VALIDATION_ERROR")
     assert_error(app_client.post(url, json={"simulate": "meteor_strike"}, headers=designer), 422, "VALIDATION_ERROR")
     assert_error(app_client.post(url, json={"referenceSourceIds": ["src_not_mine"]}, headers=designer), 422, "VALIDATION_ERROR")

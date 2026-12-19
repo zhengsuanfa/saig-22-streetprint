@@ -7,10 +7,11 @@
 | 文档 | 内容 |
 | --- | --- |
 | [docs/api.md](docs/api.md) | 接口清单、错误码、可运行的 curl 示例；OpenAPI 实时见 `/api/v1/openapi.json`、`/api/v1/docs` |
+| [docs/saig.md](docs/saig.md) | SAIG 大模型接入：改动文件、配置与切换模型、调用示例、网关兼容性实测、错误分类与重试、真实 API 测试结果与调用次数 |
 | [docs/acceptance-matrix.md](docs/acceptance-matrix.md) | 验收矩阵（考题 / 红线 / 主画面 / 接口 → 测试编号 → 自动或人工） |
 | [docs/control-matrix.md](docs/control-matrix.md) | 每个按钮：控件 → 方法 + URL → 请求/响应 → 数据库/文件 → 异常 → 测试编号 |
 | [docs/demo-script.md](docs/demo-script.md) | 5 分钟演示稿与现场失败备用方案 |
-| [evidence/](evidence/) | 真实应用截图 01–05（另附 06 评委页）、[脱敏测试报告](evidence/test-report.md)；`evidence/test-runs/` 为本机测试日志，不入库 |
+| [evidence/](evidence/) | 真实应用截图 01–05（另附 06 评委页）、[脱敏测试报告](evidence/test-report.md)、`evidence/saig/` SAIG 真实联调证据；`evidence/test-runs/` 为本机测试日志，不入库 |
 | [JUDGE.md](JUDGE.md) · [BRIEF.md](BRIEF.md) | 评委手册、题面（交接原件，未改） |
 
 ## 1. 从新工作副本开始
@@ -46,7 +47,7 @@ scripts/sp test        # 全量：静态交接检查 → pytest（单元/API 契
 ```
 
 ```bash
-scripts/sp test-real   # 真实外部服务补测（SAIG 图像网关）；未配置时报告 BLOCKED，不伪造结果
+scripts/sp test-real   # 真实 SAIG 联调：后端 6 项 + 浏览器「只回复 SAIG OK」；未配置时报告 BLOCKED，不伪造结果
 ```
 
 ```bash
@@ -63,7 +64,7 @@ scripts/sp clean-test  # 停止测试栈并删除 var/test、var/test-pytest
 - **任务** 数据库队列 + 独立 worker 进程（`python -m app.worker`）：租约、心跳、指数退避（≤30 s）、协作取消、幂等键、重复提交拦截、租约过期恢复。
 - **图像生成** 两个提供方，严格区分：
   - `procedural`（默认、始终可用）：本机确定性程序绘制，朱砂木刻 / 蓝晒立面 / 窗格图案三种**构图不同**的版式，seed 可复现，标注「程序生成 · 非 AI」，来源类型为自有。
-  - `saig`（AI，OpenAI 兼容 `/images/generations`）：服务端适配器，读 `.env` 的 `SAIG_BASE_URL`、`SAIG_API_KEY`、`SAIG_IMAGE_MODEL`（默认 `qwen-image-2.0`）、`SAIG_IMAGE_SIZE`、`SAIG_TIMEOUT_S`。**当前未配置**：界面与 `/api/v1/ready` 显示「未配置」，提交返回 409 `PROVIDER_NOT_CONFIGURED`；AI 结果会自动登记来源、在 PDF 的成品区内印矢量「AI 生成」标识。评委演示会话默认不调用收费 AI（`STREETPRINT_ALLOW_JUDGE_AI=0`）。
+  - `saig`（AI，已接通 SAIG 网关）：统一模型服务 `backend/app/services/saig.py`（文本 / 结构化 / 视觉 / 图像、并发与限流、错误分类、有上限的退避重试、请求 ID 审计、脱敏），`compose.py` 把 2048 px 原图合成印刷母版（AI 像素不放大）。三套方案标「AI 生成」，每套登记「AI 原图 + 印刷母版」两条来源，涉及建筑仍须人工原貌复核。评委演示默认不调用收费生成（`STREETPRINT_ALLOW_JUDGE_AI=0`），可做「只回复 SAIG OK」连通自检。详见 [docs/saig.md](docs/saig.md)。
   - `test-stub`：只在 `STREETPRINT_ENV=test` 下存在，用于测试 AI 标识链路，生产/开发环境请求会被拒绝。
 - **PDF** ReportLab 生成；mm 建模，1 pt = 25.4/72 mm；TrimBox = 成品，BleedBox = 成品 + 出血，MediaBox 外扩放裁切标记和版心说明；位图正好铺满 BleedBox，像素 ≥ ceil(含出血 mm × dpi / 25.4)；校对稿另出，带出血/裁切/安全线与关键内容框，生产稿不含参考线、样机或界面。色彩输出 sRGB，**CMYK / ICC / PDF/X 未接入真实转换，界面已禁用并说明**。
 - **校验** 生成器之外的库独立复核：pytest 用 pypdf + pypdfium2，浏览器端到端用 pdf-lib + JSZip。
@@ -77,10 +78,16 @@ scripts/sp clean-test  # 停止测试栈并删除 var/test、var/test-pytest
 | `STREETPRINT_DATA_DIR` | 数据目录，默认 `var/<env>` |
 | `STREETPRINT_ADMIN_TOKEN` | 管理令牌（可留空 = 无管理入口） |
 | `STREETPRINT_CORS_ORIGINS` | 允许的前端源 |
-| `SAIG_BASE_URL` / `SAIG_API_KEY` / `SAIG_IMAGE_MODEL` / `SAIG_IMAGE_SIZE` / `SAIG_TIMEOUT_S` | AI 图像网关（获授权后填写；只在服务端使用，不进前端/日志/报告） |
+| `SAIG_BASE_URL` / `SAIG_API_KEY` | SAIG 网关地址与密钥（只在服务端使用，不进前端/日志/报告；为空时 `sp start` 静默尝试钥匙串，失败 = 未配置） |
+| `SAIG_MODEL` / `SAIG_VISION_MODEL` / `SAIG_IMAGE_MODEL` / `SAIG_IMAGE_SIZE` | 文本 / 视觉 / 图像模型与图像尺寸（默认 `qwen4-max` / 同文本 / `qwen-image-2.0` / `2048x2048`）；改值后重启即切换模型 |
+| `SAIG_TIMEOUT_S` / `SAIG_IMAGE_TIMEOUT_S` / `SAIG_MAX_CONCURRENCY` / `SAIG_RATE_PER_MIN` / `SAIG_MAX_RETRIES` / `SAIG_VISION_CHECK` | 超时、并发、每分钟上限、文本重试上限、生成后视觉自检开关 |
 | `STREETPRINT_ALLOW_JUDGE_AI` | 评委演示是否允许调用收费 AI，默认 0 |
 
-**真实服务联调步骤**：取得授权后在仓库根 `.env` 填 `SAIG_*` → `scripts/sp stop && scripts/sp start` → `/api/v1/ready` 中 `providers.saig.state` 变为 `configured` → `scripts/sp test-real`（1 次图像调用）→ 在产品「生成方式」选 SAIG 生成一轮，检查来源表 AI 行与 PDF 内「AI 生成」标识。沙箱差异：测试环境用 `test-stub` 返回本地图像，只验证链路，不代表模型质量。
+**真实服务联调**（SAIG 已授权并配置）：`scripts/sp start` → `scripts/sp test-real`。它包含两部分：
+- 后端真实联调 6 项，约 7 次请求，在独立的 `var/test-real` 数据目录。
+- 浏览器经本后端发「只回复 SAIG OK」，需开发环境在运行，1 次极小调用。
+
+证据写到 `evidence/saig/`。完整业务链路（三套 AI 方案 → 校验包，约 3 次图像 + 3–6 次视觉）需显式运行：`cd frontend && SAIG_REAL_BUSINESS=1 npx playwright test -c playwright.real.config.ts business.spec.ts`。默认 `scripts/sp test` 不调用任何付费接口：测试环境忽略 `.env`，只有本机假网关或注入的假传输。2026-12-19 实测结果与调用次数见 [docs/saig.md](docs/saig.md#7-真实-api-测试结果2026-12-19)。
 
 ## 4. 角色与权限
 

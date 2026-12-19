@@ -19,6 +19,18 @@ env_of() { # $1 = dev|test -> exports env vars for that isolated environment
   mkdir -p "$RUN_DIR" "$LOG_DIR"
 }
 
+saig_key_fallback() { # SAIG_API_KEY 为空（进程环境与 .env 都没有）时，静默尝试用户钥匙串；失败即视为「未配置」。从不打印密钥。
+  [ -n "${SAIG_API_KEY:-}" ] && return 0
+  if [ -f "$ROOT/.env" ] && grep -Eq '^SAIG_API_KEY=.+' "$ROOT/.env"; then return 0; fi
+  command -v security >/dev/null 2>&1 || return 0
+  local had_x=0; case $- in *x*) had_x=1; set +x ;; esac
+  local k=""; k="$(security find-generic-password -a qidu -s SAIG-2026-Claude-Code -w 2>/dev/null || true)"
+  if [ -n "$k" ]; then export SAIG_API_KEY="$k"; echo "SAIG_API_KEY 取自钥匙串（值未打印）"; fi
+  k=""
+  [ "$had_x" = 1 ] && set -x
+  return 0
+}
+
 check_font() { [ -f "$FONT" ] && [ "$(shasum -a 256 "$FONT" | cut -d' ' -f1)" = "$FONT_SHA" ]; }
 
 cmd_init() {
@@ -43,6 +55,7 @@ wait_http() { # url, seconds
 
 start_env() { # dev|test
   env_of "$1"
+  [ "$1" = dev ] && saig_key_fallback
   (cd backend && "$PY" -m app.seed >/dev/null)
   if [ -f "$RUN_DIR/api.pid" ] && kill -0 "$(cat "$RUN_DIR/api.pid")" 2>/dev/null; then echo "[$1] 已在运行"; return 0; fi
   (cd backend; nohup "$PY" -m uvicorn app.main:app --host 127.0.0.1 --port "$STREETPRINT_PORT" >"$LOG_DIR/api.log" 2>&1 </dev/null & echo $! >"$RUN_DIR/api.pid")
@@ -106,9 +119,20 @@ cmd_test() {
   [ "$s0$s1$s4" = "000" ]
 }
 
-cmd_test_real() {
-  env_of dev
-  (cd backend && "$PY" -m pytest -v -rs -p no:cacheprovider -m real tests_real 2>&1)
+cmd_test_real() { # 真实 SAIG 联调：后端真实调用（独立 var/test-real 数据目录）+ 浏览器经开发环境后端发「只回复 SAIG OK」
+  saig_key_fallback
+  local stamp; stamp="$(date +%Y%m%d-%H%M%S)"
+  export SAIG_EVIDENCE_DIR="$ROOT/evidence/saig"; mkdir -p "$SAIG_EVIDENCE_DIR"
+  local r1=0 r2=0
+  (cd backend && STREETPRINT_ENV=test STREETPRINT_REAL_SAIG=1 STREETPRINT_DATA_DIR="$ROOT/var/test-real/run-$stamp" \
+     "$PY" -m pytest -v -rs -p no:cacheprovider -m real tests_real 2>&1) || r1=$?
+  if curl -fs "http://127.0.0.1:8122/api/v1/health" >/dev/null 2>&1; then
+    (cd frontend && E2E_REAL_BASE="http://127.0.0.1:5122" npx playwright test -c playwright.real.config.ts 2>&1) || r2=$?
+  else
+    echo "开发环境未运行：浏览器链路补测需先 scripts/sp start（再运行 scripts/sp test-real）"; r2=3
+  fi
+  echo "== test-real：backend=$r1 browser=$r2 （0=通过）  证据：$SAIG_EVIDENCE_DIR"
+  [ "$r1$r2" = "00" ]
 }
 
 case "${1:-help}" in
