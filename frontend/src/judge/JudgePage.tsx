@@ -1,6 +1,6 @@
 import { AlertTriangle, ArrowRight, BookOpenCheck, CircleCheck, CircleSlash, Download, FileArchive, Gavel, Loader2, PlayCircle, RefreshCw, ShieldAlert } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ApiError, apiUrl, errText, getSession, setSession, type StoredSession } from '../api/client'
+import { ApiError, apiUrl, errText, getSession, setSession, STATIC_DEMO, type StoredSession } from '../api/client'
 import { Dialog } from '../ui/Dialog'
 import { Logo } from '../ui/Logo'
 import SaigPanel from '../ui/SaigPanel'
@@ -248,9 +248,10 @@ export default function JudgePage() {
               <h2 className="jp-h2 serif">当前状态</h2>
               <div className="tools"><button className="btn small ghost" onClick={loadOverview} disabled={ovLoading} aria-label="刷新状态"><RefreshCw size={16} className={ovLoading ? 'spin' : ''} aria-hidden="true" />刷新</button></div>
             </div>
+            {STATIC_DEMO && <div className="banner warn" role="note" data-testid="static-status-note"><div className="grow">线上演示版没有后端：下面是本地开发栈录制时的状态快照，不是此刻的实时状态；线上不调用模型（连通自检等按钮会明确拒绝）。</div></div>}
             {!st ? <p className="hint">{ovLoading ? '正在读取…' : '状态不可用'}</p> : (
               <ul className="jp-status">
-                <StatusRow ok={st.status === 'ready'} name="API" value={`${st.status === 'ready' ? '就绪' : '降级'} · ${st.env} · v${st.version}`} detail={ovMs !== null ? `本次读取 ${ovMs} ms（/api/v1/judge/overview）` : ''} />
+                <StatusRow ok={st.status === 'ready'} name="API" value={`${st.status === 'ready' ? '就绪' : '降级'} · ${st.env} · v${st.version}`} detail={STATIC_DEMO ? '本地录制时的快照（线上无后端）' : ovMs !== null ? `本次读取 ${ovMs} ms（/api/v1/judge/overview）` : ''} />
                 {Object.entries(st.providers).map(([k, p]) => (
                   <StatusRow key={k} ok={p.state === 'ready' || p.health === 'available'} off={p.state === 'unconfigured' || p.health === 'configured' || p.state === 'test-only'}
                     name={`生成模型 · ${p.label}`}

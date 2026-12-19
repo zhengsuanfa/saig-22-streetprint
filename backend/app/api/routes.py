@@ -172,6 +172,18 @@ def _check_provider(p: Principal, provider: str, simulate: Optional[str]) -> Non
         raise ApiError(403, "FORBIDDEN", "故障演练仅评委演示会话或测试环境可用")
 
 
+@router.post("/prompt-preview", tags=["generation"], responses=ERR, summary="按正在编辑的创作条件给出三套 AI 提示词（不调用模型、不写数据）")
+def prompt_preview(body: S.PromptPreviewIn, p: Principal = Depends(require_principal)):
+    motifs = [m.strip()[:20] for m in body.motifs if m.strip()]
+    tail = providers.prompt_tail(body.preserveArchitecture, body.architectureConstraints)
+    return {
+        "slots": {s: {"name": providers.procedural.STYLES[s]["name"], "body": providers.prompt_body(s, body.theme.strip(), motifs, body.requirements), "tail": tail}
+                  for s in ("A", "B", "C")},
+        "maxBody": S.PROMPT_MAX,
+        "note": "图像模型只按这些文字作画；改过的方案按你的文字生成，原貌与无文字约束由服务端固定附加",
+    }
+
+
 @router.post("/projects/{project_id}/generations", response_model=S.GenerationOut, status_code=202, tags=["generation"], responses=ERR)
 @serialized("project_id", "gen")
 def create_generation(
@@ -183,6 +195,9 @@ def create_generation(
 ):
     proj = own_project(db, p, project_id)
     _check_provider(p, body.provider, body.simulate)
+    if body.prompts and body.provider == "procedural":
+        raise ApiError(422, "VALIDATION_ERROR", "程序化生成不使用提示词；自定义提示词只用于 AI 生成",
+                       [{"field": "body.prompts", "message": "程序化生成不使用提示词"}])
     prior = J.find_idempotent(db, proj.owner_id, idempotency_key)
     if prior:
         rev = db.get(Revision, prior.payload["revision_id"])
@@ -195,7 +210,7 @@ def create_generation(
         s = db.get(Source, sid)
         if not s or s.project_id != proj.id:
             raise ApiError(422, "VALIDATION_ERROR", f"参考素材 {sid} 不属于本项目")
-    rev, job = start_revision(db, proj, body.provider, body.simulate, body.referenceSourceIds)
+    rev, job = start_revision(db, proj, body.provider, body.simulate, body.referenceSourceIds, prompts=body.prompts)
     if idempotency_key:
         job.idempotency_key = idempotency_key[:120]
     db.commit()

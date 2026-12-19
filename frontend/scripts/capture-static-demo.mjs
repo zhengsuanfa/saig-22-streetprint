@@ -3,8 +3,8 @@
 //   ../.venv/bin/python ../scripts/video/with_viewer_token.py prj_xxx -- node scripts/capture-static-demo.mjs
 //
 // A real Chrome opens the project through the real UI; every GET /api/* response the pages make is stored under
-// static-demo/demo/ (JSON as-is, files as bytes) and indexed in static-demo/demo/manifest.json. The formal export is clicked so
-// its real 409 rejection is stored too. File links inside JSON are rewritten to /demo/files/…; files over the size
+// static-demo/demo/ (JSON as-is, files as bytes) and indexed in static-demo/demo/manifest.json. Only reads are stored: the
+// static client refuses every write (no replayed results for any input). File links inside JSON are rewritten to /demo/files/…; files over the size
 // budget are not copied (the static client then says "本地运行可得"). The token comes from the environment and is
 // never written to disk; the request log keeps no headers.
 import { chromium } from '@playwright/test'
@@ -29,7 +29,7 @@ page.on('response', async (r) => {
   if (!u.pathname.startsWith('/api/')) return
   const m = r.request().method()
   const key = `${m} ${u.pathname}${u.search}`
-  const keep = m === 'GET' ? r.status() < 400 : r.status() === 409 // only real rejections of write attempts
+  const keep = m === 'GET' && r.status() < 400 // reads only; writes are never replayed
   if (!keep || seen.has(key)) return
   try { seen.set(key, { status: r.status(), body: await r.body(), type: r.headers()['content-type'] || '' }) } catch { /* redirected / no body */ }
 })
@@ -52,9 +52,6 @@ for (const slot of ['A', 'B', 'C']) for (const product of ['postcard', 'tote', '
 for (const slot of ['A', 'B', 'C']) for (const product of ['postcard', 'tote', 'magnet']) await go(`tab=check&slot=${slot}&product=${product}`)
 await go('tab=sources')
 await go('tab=export')
-// the real formal-export rejection (409: architecture review pending) — nothing is written
-const exp = page.getByRole('button', { name: '导出打样包' })
-if (await exp.count()) { await exp.click(); await page.waitForTimeout(2500); await page.keyboard.press('Escape') }
 await page.goto(`${BASE}/judge`); await settle(); await page.waitForTimeout(1500)
 await page.evaluate(() => localStorage.removeItem('sp.session'))
 

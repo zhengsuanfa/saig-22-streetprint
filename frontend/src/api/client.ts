@@ -1,6 +1,6 @@
 // Single configurable API client. All business rules live on the server; this only transports and types.
 import type {
-  AiBrief, AiPing, AiStatus, Design, ExportRec, FileRef, Job, Me, Placement, Preflight, Project, Readiness, Revision, Source, Spec, Version,
+  AiBrief, AiPing, AiStatus, Design, ExportRec, FileRef, Job, Me, Placement, Preflight, Project, PromptPreview, Readiness, Revision, Source, Spec, Version,
 } from './types'
 
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') || ''
@@ -13,6 +13,7 @@ const SESSION_KEY = 'sp.session'
 // build (local product, tests) does not include this path's behaviour: STATIC_DEMO is false there.
 export const STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === '1'
 export const STATIC_DEMO_NOTE = '线上为静态演示版：数据为预置演示数据，不调用模型，完整功能需本地运行（见 README）'
+export const STATIC_DEMO_WRITE = '线上演示版不调用模型、不写数据：生成、自定义主题与导出等操作请本地运行（见 README）'
 interface DemoEntry { file: string; status: number }
 let demoIndex: Promise<Record<string, DemoEntry>> | null = null
 const loadDemoIndex = () => (demoIndex ??= fetch('/demo/manifest.json').then((r) => r.json()))
@@ -23,12 +24,11 @@ async function staticRequest<T>(method: string, path: string, opts: { raw?: bool
     if (!r.ok) throw new ApiError(404, 'STATIC_DEMO_MISSING', '线上演示版未包含这个文件，本地运行可得（见 README）', null, '')
     return (opts.raw ? await r.blob() : await r.json()) as T
   }
+  // Every write is refused, whatever was recorded: the static site never returns a fixed result for a user's input.
+  if (method !== 'GET') throw new ApiError(501, 'STATIC_DEMO', STATIC_DEMO_WRITE, null, '')
   const idx = await loadDemoIndex()
-  const e = idx[`${method} ${path}`] ?? idx[`${method} ${path.split('?')[0]}`]
-  if (!e) {
-    if (method !== 'GET') throw new ApiError(501, 'STATIC_DEMO', '线上静态演示版不支持这个操作（不写数据、不调用模型）；完整功能请本地运行（见 README）', null, '')
-    throw new ApiError(404, 'STATIC_DEMO_MISSING', '线上演示版没有预置这项数据，本地运行可得（见 README）', null, '')
-  }
+  const e = idx[`GET ${path}`] ?? idx[`GET ${path.split('?')[0]}`]
+  if (!e) throw new ApiError(404, 'STATIC_DEMO_MISSING', '线上演示版没有预置这项数据，本地运行可得（见 README）', null, '')
   const r = await fetch(`/demo/${e.file}`)
   if (e.status >= 400) {
     const p: any = await r.json().catch(() => null)
@@ -188,7 +188,9 @@ export const api = {
   createProject: (b: Partial<Project> & { theme: string }) => j<Project>('POST', '/api/v1/projects', { body: b }),
   getProject: (id: string) => j<Project>('GET', `/api/v1/projects/${id}`),
   patchProject: (id: string, b: Record<string, unknown>) => j<Project>('PATCH', `/api/v1/projects/${id}`, { body: b }),
-  generate: (id: string, b: { provider?: string; simulate?: string | null; referenceSourceIds?: string[] }) =>
+  promptPreview: (draft: { theme: string; motifs: string[]; requirements: string; preserveArchitecture: boolean; architectureConstraints: string }, signal?: AbortSignal) =>
+    j<PromptPreview>('POST', '/api/v1/prompt-preview', { body: draft, signal, retries: 0 }),
+  generate: (id: string, b: { provider?: string; simulate?: string | null; referenceSourceIds?: string[]; prompts?: Partial<Record<'A' | 'B' | 'C', string>> }) =>
     j<{ revision: Revision; job: Job }>('POST', `/api/v1/projects/${id}/generations`, { body: b, headers: { 'Idempotency-Key': idemKey() } }),
   revisions: (id: string) => j<Revision[]>('GET', `/api/v1/projects/${id}/revisions`),
   revision: (id: string) => j<Revision>('GET', `/api/v1/revisions/${id}`),

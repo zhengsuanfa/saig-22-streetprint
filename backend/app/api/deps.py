@@ -57,8 +57,13 @@ def secret() -> bytes:
     return _SECRET
 
 
+SIGN_WINDOW_S = 600
+
+
 def sign_file(file_id: str, ttl: int = 3600) -> str:
-    exp = int(time.time()) + ttl
+    """Expiry is rounded up to a 10-minute boundary: the same file gets the same URL across reloads within the window
+    (no <img> src swap, browser cache works) and every URL stays valid for at least `ttl` seconds."""
+    exp = -(-(int(time.time()) + ttl) // SIGN_WINDOW_S) * SIGN_WINDOW_S
     sig = hmac.new(secret(), f"{file_id}:{exp}".encode(), hashlib.sha256).hexdigest()[:32]
     return f"/api/v1/files/{file_id}?exp={exp}&sig={sig}"
 

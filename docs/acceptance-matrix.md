@@ -44,6 +44,8 @@
 | 要求 | 测试 |
 | --- | --- |
 | /health /ready / OpenAPI 必备路径 / 错误信封 + requestId | A `test_health_and_ready` `test_openapi_has_required_paths` `test_every_error_has_envelope` `test_request_id_is_echoed` `test_real_responses_match_schemas` |
+| AI 提示词可见可改，固定约束不可删，改后的提示词进入生成与版本记录 | U `test_custom_prompt_body_keeps_fixed_safety_tail`；A `test_prompt_preview_and_custom_prompts_reach_generation`；E E2E-10 |
+| 线上静态版不重放任何写操作结果（自定义主题、导出均拒绝） | 静态检查 `frontend/e2e-static/static-demo.spec.ts`（1440 / 390） |
 | 换主题不沿用旧主题元素；风格模板不含固定题材 | U `test_style_prompts_carry_no_fixed_subject_motifs`；A `test_brief_uses_draft_theme_and_judge_switch`；E E2E-09 |
 | 非法输入 | A `test_create_project_rejects_bad_input` `test_provider_validation` `test_review_input_validation` `test_spec_non_numeric_is_validation_error`；E E2E-03 |
 | 未授权 / 无权限 / 归属 404 | A `test_requires_token` `test_designer_cannot_use_judge_endpoints` `test_other_owner_gets_404_everywhere`；E E2E-03 |
@@ -52,7 +54,7 @@
 | 上游超时 → 退避重试 / 持续失败 → 手动重试 / 取消 | U `test_retry_then_fail_after_max_attempts` `test_cancel_running_job_is_cooperative`；I `test_upstream_timeout_once_then_success` `test_upstream_timeout_always_fails_then_manual_retry`；V `test_upstream_timeout_then_successful_retry`；E E2E-03 |
 | worker 被杀 → 租约恢复且只计一次 | I `test_sigkill_mid_generation_recovers_exactly_once` `test_sigkill_mid_export_recovers_exactly_once` |
 | 重启后数据与文件可读回 | I `test_data_and_files_survive_restart` |
-| 文件真实字节、名称、类型、哈希；签名篡改/过期 | A `test_file_download_real_bytes_and_headers` `test_tampered_or_expired_signature` |
+| 文件真实字节、名称、类型、哈希；签名篡改/过期；签名链接在 10 分钟窗口内稳定（重载不换 src、不中断图片加载） | A `test_file_download_real_bytes_and_headers` `test_tampered_or_expired_signature`；U `test_signed_url_is_stable_within_window_and_valid_for_ttl` |
 | 秘钥不外泄、日志脱敏 | A `test_secrets_not_exposed`；U `test_log_redaction` |
 | 测试桩只在测试环境、样本不进用户列表 | U `test_test_stub_only_in_test_env` `test_simulation_forbidden_for_designer_outside_test_env`；A `test_samples_never_appear_in_a_user_project_list` |
 | SAIG 未配置明确提示、失败分类 | U `test_saig_unconfigured_is_explicit` `test_saig_failures_are_classified` `test_saig_unreachable_is_retryable`（本机假网关 7220–7229） |

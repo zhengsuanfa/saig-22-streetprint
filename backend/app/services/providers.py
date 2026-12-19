@@ -67,16 +67,30 @@ def provider_status() -> Dict[str, Dict]:
     }
 
 
-def build_prompt(slot: str, theme: str, motifs: List[str], requirements: str, constraints: str, preserve: bool) -> str:
+def prompt_body(slot: str, theme: str, motifs: List[str], requirements: str) -> str:
+    """The creative part of an AI prompt — what the user sees and may edit before generating."""
     parts = [f"主题：武汉江岸{theme}", STYLE_PROMPTS[slot]]
     if motifs:
         parts.append("元素：" + "、".join(motifs))
     if requirements:
         parts.append("要求：" + requirements[:120])
+    return "；".join(parts)
+
+
+def prompt_tail(preserve: bool, constraints: str) -> str:
+    """Clauses the server always appends, even to an edited prompt (red lines and print needs: no text / watermark)."""
+    parts = []
     if preserve:
         parts.append("必须尊重历史建筑原貌，不改变建筑结构、比例与门窗形制" + (f"；{constraints[:80]}" if constraints else ""))
     parts.append("画面无文字、无水印、无签名、无边框")
     return "；".join(parts)
+
+
+def build_prompt(slot: str, theme: str, motifs: List[str], requirements: str, constraints: str, preserve: bool,
+                 body: Optional[str] = None) -> str:
+    """Final prompt = the user's edited body (if any) or the template body, plus the fixed tail."""
+    head = (body or "").strip().rstrip("；;。.") or prompt_body(slot, theme, motifs, requirements)
+    return head + "；" + prompt_tail(preserve, constraints)
 
 
 def run_procedural(slot: str, inp: procedural.GenInput, size: int) -> ProviderResult:

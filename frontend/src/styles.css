@@ -334,3 +334,8 @@ main > .work { animation: sp-enter .24s cubic-bezier(.2, .7, .2, 1) both; }
 .static-banner { position: sticky; top: 0; z-index: 40; min-height: 36px; display: flex; align-items: center; justify-content: center; padding: 6px 16px; background: #5b3a29; color: #fff7ee; font-size: 14px; line-height: 1.4; text-align: center; }
 .static-demo .topbar, .static-demo .jp-top { top: 36px; }
 @media (max-width: 520px) { .static-banner { font-size: 12.5px; min-height: 52px; } .static-demo .topbar, .static-demo .jp-top { top: 52px; } }
+
+/* AI prompt editor (create tab) */
+.prompt-editor { margin-top: 18px; }
+.prompt-slot { margin-top: 12px; }
+.prompt-label { font-weight: 600; }

@@ -48,6 +48,7 @@
 | GET | `/api/v1/ai/status?probe=true` | 公开（probe 限流 6/分） | 未配置 / 已配置未实测 / 真实可用 / 上游故障；模型名、限额、本环境调用次数；probe 调网关免费的 `GET /models` |
 | POST | `/api/v1/ai/ping` | 任一会话（3/分/会话，30/时全局） | 发送「只回复 SAIG OK」，返回真实回复、本服务 requestId、上游请求 ID、耗时 |
 | POST | `/api/v1/ai/chat` | 设计师/管理员（10/分） | 自定义 system prompt + 多轮对话（≤20 条） |
+| POST | `/api/v1/prompt-preview` | 任一会话 | 按正在编辑的创作条件返回三套 AI 提示词正文与服务端固定附加部分；不调用模型、不写数据 |
 | POST | `/api/v1/ai/projects/{id}/brief` | 项目所有者（6/分）；评委演示会话仅当 `STREETPRINT_ALLOW_JUDGE_AI=1` | 结构化输出：元素与三套构图建议（JSON Schema 校验，修复 ≤1 次）。可选请求体 `{theme, location, motifs, requirements}` 用正在编辑的条件，缺省用已保存项目 |
 
 ## 接口清单（由 OpenAPI 生成）

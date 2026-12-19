@@ -253,10 +253,36 @@ class RevisionOut(BaseModel):
     designs: List[DesignOut]
 
 
+PROMPT_MAX = 600
+Slot = Literal["A", "B", "C"]
+
+
 class GenerationIn(BaseModel):
     provider: Provider = "procedural"
     referenceSourceIds: List[str] = Field(default_factory=list, max_length=6)
     simulate: Simulate = Field(default=None, description="演练：模拟上游超时（仅评委演示/测试环境）")
+    prompts: Dict[Slot, str] = Field(default_factory=dict, description="自定义提示词正文（仅 AI 生成，按套 A/B/C）：替换主题/风格/元素/要求部分；原貌与无文字约束由服务端固定附加")
+
+    @field_validator("prompts")
+    @classmethod
+    def _prompts(cls, v: Dict[str, str]) -> Dict[str, str]:
+        out = {}
+        for k, s in v.items():
+            s = (s or "").strip()
+            if len(s) < 4:
+                raise ValueError(f"方案 {k} 的提示词至少 4 个字")
+            if len(s) > PROMPT_MAX:
+                raise ValueError(f"方案 {k} 的提示词最多 {PROMPT_MAX} 字")
+            out[k] = s
+        return out
+
+
+class PromptPreviewIn(BaseModel):
+    theme: str = Field(min_length=1, max_length=60)
+    motifs: List[str] = Field(default_factory=list, max_length=8)
+    requirements: str = Field(default="", max_length=100)
+    preserveArchitecture: bool = True
+    architectureConstraints: str = Field(default="", max_length=200)
 
 
 class GenerationOut(BaseModel):

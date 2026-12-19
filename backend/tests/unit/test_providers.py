@@ -192,3 +192,13 @@ def test_style_prompts_carry_no_fixed_subject_motifs():
             assert w not in p, (slot, w, p)
     p = providers.build_prompt("C", "江汉路", ["钟楼", "骑楼"], "", "", False)
     assert "元素：钟楼、骑楼" in p
+
+
+def test_custom_prompt_body_keeps_fixed_safety_tail():
+    """A user-edited prompt replaces only the creative part; the preservation and no-text clauses are always appended."""
+    default = providers.build_prompt("A", "江汉路", ["钟楼"], "立体感强", "", True)
+    assert default == providers.prompt_body("A", "江汉路", ["钟楼"], "立体感强") + "；" + providers.prompt_tail(True, "")
+    custom = providers.build_prompt("A", "江汉路", ["红砖"], "", "穹顶不改", True, body="江汉关大楼钟楼，花岗岩立柱，朱砂木刻。")
+    assert custom.startswith("江汉关大楼钟楼，花岗岩立柱，朱砂木刻；") and "红砖" not in custom
+    assert "必须尊重历史建筑原貌" in custom and "穹顶不改" in custom and custom.endswith("画面无文字、无水印、无签名、无边框")
+    assert "尊重历史建筑原貌" not in providers.build_prompt("B", "江汉路", [], "", "", False, body="街景线稿")

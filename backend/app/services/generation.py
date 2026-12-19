@@ -47,10 +47,14 @@ def params_of(project: Project) -> Dict:
     }
 
 
-def start_revision(db: Session, project: Project, provider: str, simulate: Optional[str], reference_source_ids: List[str]) -> Tuple[Revision, Job]:
+def start_revision(db: Session, project: Project, provider: str, simulate: Optional[str], reference_source_ids: List[str],
+                   prompts: Optional[Dict[str, str]] = None) -> Tuple[Revision, Job]:
     prev = db.get(Revision, project.active_revision_id) if project.active_revision_id else None
     number = (db.query(func.max(Revision.number)).filter(Revision.project_id == project.id).scalar() or 0) + 1
-    rev = Revision(id=new_id("rev"), project_id=project.id, number=number, params=params_of(project), provider=provider, status="queued")
+    params = params_of(project)
+    if prompts:
+        params["prompts"] = dict(prompts)  # user-edited AI prompt bodies, reused by single-slot regeneration
+    rev = Revision(id=new_id("rev"), project_id=project.id, number=number, params=params, provider=provider, status="queued")
     db.add(rev)
     db.flush()
     prev_designs = {d.slot: d for d in db.query(Design).filter(Design.revision_id == prev.id).all()} if prev else {}
@@ -184,7 +188,10 @@ def execute_generate_job(db: Session, job: Job) -> Dict:
             theme=project.theme, motifs=list(project.motifs or []), requirements=project.requirements or "",
             constraints=project.architecture_constraints or "", style_prefs=list(project.style_prefs or []), seed=seed,
         )
-        prompt = providers.build_prompt(design.slot, project.theme, inp.motifs, inp.requirements, inp.constraints, project.preserve_architecture)
+        custom = ((rev.params or {}).get("prompts") or {}).get(design.slot)
+        prompt = providers.build_prompt(design.slot, project.theme, inp.motifs, inp.requirements, inp.constraints, project.preserve_architecture, body=custom)
+        if custom and provider != "procedural":
+            J.log(job, "prompt", slot=design.slot, source="custom")
         try:
             if provider == "procedural":
                 res = providers.run_procedural(design.slot, inp, settings.master_px)

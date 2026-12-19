@@ -1,7 +1,7 @@
 import { ArrowRight, Check, LayoutGrid, List, Lock, MoreHorizontal, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Sparkles, Unlock, Upload, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, ApiError, errText, waitJob } from '../api/client'
-import type { AiBrief, Design, Job, Source, Version } from '../api/types'
+import { api, ApiError, errText, STATIC_DEMO, STATIC_DEMO_WRITE, waitJob } from '../api/client'
+import type { AiBrief, Design, Job, PromptPreview, Source, Version } from '../api/types'
 import { Dialog } from '../ui/Dialog'
 import { toast } from '../ui/toast'
 import { provenance, useApp } from './ProductApp'
@@ -13,6 +13,8 @@ interface Form {
   theme: string; location: string; motifs: string[]; requirements: string; stylePrefs: string[]
   preserveArchitecture: boolean; architectureConstraints: string
 }
+type Slot = 'A' | 'B' | 'C'
+const SLOTS: Slot[] = ['A', 'B', 'C']
 const EMPTY: Form = { theme: '', location: '武汉 · 江岸区', motifs: [], requirements: '', stylePrefs: [], preserveArchitecture: true, architectureConstraints: '' }
 
 export default function CreateTab() {
@@ -33,12 +35,15 @@ export default function CreateTab() {
   const [brief, setBrief] = useState<AiBrief | null>(null)
   const [briefBusy, setBriefBusy] = useState(false)
   const [briefErr, setBriefErr] = useState<string | null>(null)
+  const [preview, setPreview] = useState<PromptPreview | null>(null)
+  const [promptEdits, setPromptEdits] = useState<Partial<Record<Slot, string>>>({})
   const abortRef = useRef<AbortController | null>(null)
   const isNew = !project || param('new') === '1'
   const slot = (param('slot') as 'A' | 'B' | 'C') || 'A'
 
   // form <- project
   useEffect(() => {
+    setPromptEdits({})
     if (isNew) { setForm(EMPTY); setMotifsFor(''); return }
     setMotifsFor(project!.theme)
     setForm({
@@ -92,6 +97,10 @@ export default function CreateTab() {
     const t = form.theme.trim()
     if (!t) e.theme = '主题不能为空'
     else if (t.length < 2) e.theme = '主题至少 2 个字'
+    if (aiProvider) for (const sl of SLOTS) {
+      const v = promptEdits[sl]
+      if (v !== undefined && v.trim().length < 4) e[`prompt${sl}`] = '提示词至少 4 个字；不想改就点「恢复默认」'
+    }
     if (motifsStale) e.motifs = `主题已改为「${themeNow}」，提取元素仍是「${motifsFor.trim()}」的；请先清空、改写或确认保留，再生成`
     if (form.requirements.length > 100) e.requirements = '创作要求最多 100 字'
     if (form.preserveArchitecture && form.architectureConstraints.length > 200) e.architectureConstraints = '最多 200 字'
@@ -118,6 +127,7 @@ export default function CreateTab() {
   }
 
   const submit = async () => {
+    if (STATIC_DEMO) { toast(STATIC_DEMO_WRITE, 'bad'); return } // the public static site never generates or replays results
     if (!validate()) return
     setBusy(true)
     try {
@@ -135,7 +145,7 @@ export default function CreateTab() {
       }
       setProject(p!)
       setSaveState('saved')
-      const out = await api.generate(p!.id, { provider, referenceSourceIds: refSel })
+      const out = await api.generate(p!.id, { provider, referenceSourceIds: refSel, ...(aiProvider ? { prompts: customPrompts() } : {}) })
       setGenJob(out.job)
       await reload({ quiet: true })
       follow(out.job.id)
@@ -177,7 +187,28 @@ export default function CreateTab() {
 
   const running = !!genJob && (genJob.status === 'queued' || genJob.status === 'running')
   const saig = ready?.providers?.saig
-  const saigOk = saig?.state === 'configured'
+  const saigOk = !STATIC_DEMO && saig?.state === 'configured' // the static site never calls the model, whatever the snapshot said
+  const stubOk = !!ready?.providers?.['test-stub'] // test environment only (the server lists it nowhere else)
+  const aiProvider = provider === 'saig' || provider === 'test-stub'
+  const customPrompts = (): Partial<Record<Slot, string>> => {
+    const out: Partial<Record<Slot, string>> = {}
+    for (const sl of SLOTS) {
+      const v = promptEdits[sl]
+      if (v !== undefined && v.trim() !== (preview?.slots[sl].body || '').trim()) out[sl] = v.trim()
+    }
+    return out
+  }
+  // the exact prompt bodies the server would send for the form as it is now (no model call, nothing written)
+  useEffect(() => {
+    if (!aiProvider || STATIC_DEMO || themeNow.length < 2) { setPreview(null); return }
+    const ctrl = new AbortController()
+    const t = setTimeout(() => {
+      api.promptPreview({ theme: themeNow, motifs: form.motifs, requirements: form.requirements, preserveArchitecture: form.preserveArchitecture,
+        architectureConstraints: form.preserveArchitecture ? form.architectureConstraints : '' }, ctrl.signal).then(setPreview).catch(() => undefined)
+    }, 300)
+    return () => { clearTimeout(t); ctrl.abort() }
+  }, [aiProvider, themeNow, form.motifs, form.requirements, form.preserveArchitecture, form.architectureConstraints]) // eslint-disable-line react-hooks/exhaustive-deps
+  const edited = customPrompts()
   const designs = isNew ? [] : revision?.designs || []
   const sel = designs.find((d) => d.slot === slot) || designs[0]
   const prov = provenance(isNew ? null : revision)
@@ -288,11 +319,39 @@ export default function CreateTab() {
           <label className="f" htmlFor="provider">生成方式</label>
           <select id="provider" className="input select" value={provider} onChange={(e) => setProvider(e.target.value)}>
             <option value="procedural">本地程序化生成（非 AI · 免费 · 可复现）</option>
-            <option value="saig" disabled={!saigOk}>SAIG AI 生成（{saigOk ? `${saig?.model} · ${saig?.healthLabel || '已配置'}` : '未配置'}）</option>
+            <option value="saig" disabled={!saigOk}>SAIG AI 生成（{STATIC_DEMO ? '线上演示版不可用，请本地运行' : saigOk ? `${saig?.model} · ${saig?.healthLabel || '已配置'}` : '未配置'}）</option>
+            {stubOk && <option value="test-stub">测试桩（仅测试环境，模拟 AI 标识链路）</option>}
           </select>
-          {!saigOk && <div className="hint" style={{ marginTop: 6 }}>AI 网关未配置（需 {(saig?.env || ['SAIG_BASE_URL', 'SAIG_API_KEY']).join('、')}），不会伪装成 AI 结果。</div>}
+          {STATIC_DEMO && <div className="hint" style={{ marginTop: 6 }} data-testid="static-no-ai">线上演示版不调用模型：SAIG AI 生成、提示词查看与修改请本地运行（见 README）。</div>}
+          {!saigOk && !STATIC_DEMO && <div className="hint" style={{ marginTop: 6 }}>AI 网关未配置（需 {(saig?.env || ['SAIG_BASE_URL', 'SAIG_API_KEY']).join('、')}），不会伪装成 AI 结果。</div>}
           {saigOk && provider === 'saig' && <div className="hint" style={{ marginTop: 6 }} data-testid="ai-cost">AI 生成：每套 1 次图像调用 + 1 次视觉自检（辅助），三套约 6 次，按网关计费。结果在印面与来源表标注「AI 生成」；涉及真实建筑仍须人工原貌复核。</div>}
           {saig?.health === 'upstream_error' && <div className="hint bad-text" style={{ marginTop: 6 }}>SAIG 最近一次调用失败：{saig.lastError?.message}</div>}
+
+          {aiProvider && (
+            <div className="prompt-editor" data-testid="prompt-editor" role="group" aria-labelledby="prompt-h">
+              <label className="f" id="prompt-h">提示词 <span className="hint">（AI 生成用，可直接修改）</span></label>
+              <div className="hint">图像模型只按下面的文字作画，主题名本身给它的信息很少：写清要画的建筑和特征，不想要的元素直接删掉。改过的方案按你的文字生成，并记入版本记录。</div>
+              {!preview && <div className="hint">{STATIC_DEMO ? '线上演示版不调用后端与模型：查看和修改提示词请本地运行（见 README）' : themeNow.length < 2 ? '先填写主题（至少 2 个字）' : '正在读取提示词…'}</div>}
+              {preview && SLOTS.map((sl) => {
+                const val = promptEdits[sl] ?? preview.slots[sl].body
+                const changed = edited[sl] !== undefined
+                return (
+                  <div key={sl} className="prompt-slot">
+                    <div className="row between wrap">
+                      <label htmlFor={`prompt-${sl}`} className="prompt-label">{sl} {preview.slots[sl].name}{changed && <span className="chip" style={{ marginLeft: 8 }}>已自定义</span>}</label>
+                      {changed && <button type="button" className="btn small ghost" onClick={() => { const n = { ...promptEdits }; delete n[sl]; setPromptEdits(n); setErrors({ ...errors, [`prompt${sl}`]: '' }) }}>恢复默认</button>}
+                    </div>
+                    <textarea id={`prompt-${sl}`} className="input" style={{ minHeight: 120 }} value={val} maxLength={preview.maxBody} aria-invalid={!!errors[`prompt${sl}`]}
+                      onChange={(e) => setPromptEdits({ ...promptEdits, [sl]: e.target.value })} />
+                    <div className="counter">{val.length} / {preview.maxBody}</div>
+                    {errors[`prompt${sl}`] && <div className="err" role="alert">{errors[`prompt${sl}`]}</div>}
+                  </div>
+                )
+              })}
+              {preview && <div className="hint">服务端固定附加（不可删除）：{preview.slots.A.tail}</div>}
+              {Object.keys(edited).length > 0 && <div className="hint">已自定义的提示词不会随主题、元素自动更新；改了主题请同时检查这里。</div>}
+            </div>
+          )}
 
           <button className="btn outline block" style={{ marginTop: 22, minHeight: 56, fontSize: 20 }} disabled={busy || running} type="submit">
             {busy || running ? <span className="spinner" style={{ width: 20, height: 20, margin: 0, borderWidth: 2 }} /> : <RefreshCw size={22} />}

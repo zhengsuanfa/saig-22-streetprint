@@ -111,6 +111,12 @@ export interface AiPing {
   latencyMs: number; attempts: number; at: string; prompt: string
 }
 
+export interface PromptPreview {
+  slots: Record<'A' | 'B' | 'C', { name: string; body: string; tail: string }>
+  maxBody: number
+  note: string
+}
+
 export interface AiBrief {
   suggestion: { motifs: string[]; styleNotes: { A: string; B: string; C: string }; cautions: string[] }
   repairs: number; model: string; requestId: string; aiGenerated: boolean; note: string

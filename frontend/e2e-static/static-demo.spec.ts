@@ -40,18 +40,34 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     await page.screenshot({ path: `${SHOTS}/static-${w}-04-sources.png` })
 
     await page.goto(`/?project=prj_9464211543554ffc&tab=export`)
+    await expect(page.getByText(/可生产 0\/9/).first()).toBeVisible()
     const exp = page.getByRole('button', { name: '导出打样包' })
     await expect(exp).toBeVisible()
     await exp.click()
-    // the replayed real rejection (architecture review pending) — never a fake success
-    await expect(page.getByText('已阻止生产导出').first()).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByText(/预置的真实响应|演示版重放本地真实运行时的响应/).first()).toBeVisible()
+    // every write is refused online — nothing is replayed, nothing pretends to succeed
+    await expect(page.getByText(/线上演示版不调用模型、不写数据/).first()).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('已阻止生产导出')).toHaveCount(0)
     await still(page)
-    await page.screenshot({ path: `${SHOTS}/static-${w}-05-export-blocked.png` })
-    await page.keyboard.press('Escape')
+    await page.screenshot({ path: `${SHOTS}/static-${w}-05-export-refused.png` })
+
+    // a custom theme cannot be generated online: explicit refusal, the preset designs stay as they were
+    await page.goto(`/?project=prj_9464211543554ffc&tab=create`)
+    await expect(page.locator('.dcard .art img')).toHaveCount(3)
+    const before = await page.locator('.dcard .art img').evaluateAll((els) => els.map((e) => (e as HTMLImageElement).src))
+    await expect(page.getByTestId('static-no-ai')).toBeVisible()
+    await expect(page.locator('#provider option[value="saig"]')).toBeDisabled()
+    await page.locator('#theme').fill('江汉路')
+    await page.getByRole('button', { name: '重新生成', exact: true }).click()
+    await expect(page.getByText(/线上演示版不调用模型、不写数据/).first()).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('三套图案已生成')).toHaveCount(0)
+    expect(await page.locator('.dcard .art img').evaluateAll((els) => els.map((e) => (e as HTMLImageElement).src))).toEqual(before)
+    await still(page)
+    await page.screenshot({ path: `${SHOTS}/static-${w}-07-custom-theme-refused.png` })
 
     await page.goto('/judge')
     await expect(page.getByRole('heading', { name: '老街文创图案设计助手' })).toBeVisible()
+    await expect(page.getByTestId('static-status-note')).toContainText('不是此刻的实时状态')
+    await expect(page.getByText(/本次读取 \d+ ms/)).toHaveCount(0)
     await expect(page.locator('.static-banner')).toBeVisible()
     await still(page)
     await page.screenshot({ path: `${SHOTS}/static-${w}-06-judge.png` })
@@ -59,7 +75,7 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     await page.getByRole('button', { name: /^(一键)?加载演示/ }).first().click()
     const confirm = page.getByRole('button', { name: '确认加载' })
     if (await confirm.isVisible().catch(() => false)) await confirm.click()
-    await expect(page.getByText(/静态演示版不支持/).first()).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText(/线上演示版不调用模型、不写数据/).first()).toBeVisible({ timeout: 10_000 })
 
     expect(bad, '不应请求本机后端、模型网关或 /api').toEqual([])
     expect(errors.filter((e) => !/Failed to load resource: the server responded with a status of 404/.test(e)), '控制台报错').toEqual([])

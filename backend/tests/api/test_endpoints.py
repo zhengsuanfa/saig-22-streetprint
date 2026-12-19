@@ -303,3 +303,36 @@ def test_export_duplicate_and_idempotency(app_client, designer):
     assert_error(app_client.post(url, json={"mode": "proof"}, headers=designer), 409, "DUPLICATE_SUBMISSION")
     assert H.drive(r1.json()["job"]["id"]) == "succeeded"
     assert len(app_client.get(url, headers=designer).json()) == 1
+
+
+def test_prompt_preview_and_custom_prompts_reach_generation(app_client, designer):
+    """Prompts are editable: the preview shows the exact text the server would send; edited slots are stored with the
+    revision, used by the AI provider (test stub records the prompt) and reused by single-slot regeneration."""
+    from tests import helpers as H
+    pv = app_client.post("/api/v1/prompt-preview", json={"theme": "江汉路", "motifs": ["钟楼"], "requirements": "",
+                                                         "preserveArchitecture": True, "architectureConstraints": ""}, headers=designer)
+    assert pv.status_code == 200, pv.text
+    slots = pv.json()["slots"]
+    assert set(slots) == {"A", "B", "C"} and all("江汉路" in s["body"] and "钟楼" in s["body"] for s in slots.values())
+    assert "画面无文字" in slots["A"]["tail"] and slots["A"]["name"] and pv.json()["maxBody"] == 600
+    H.assert_error(app_client.post("/api/v1/prompt-preview", json={"theme": "江汉路"}), 401)
+
+    proj = H.create_project(app_client, designer, "江汉路", ["红砖"])
+    pid = proj["id"]
+    custom = "江汉关大楼，钟楼与花岗岩立柱，街角透视，朱砂木刻"
+    H.assert_error(app_client.post(f"/api/v1/projects/{pid}/generations", json={"provider": "procedural", "prompts": {"A": custom}}, headers=designer), 422, "VALIDATION_ERROR")
+    H.assert_error(app_client.post(f"/api/v1/projects/{pid}/generations", json={"provider": "test-stub", "prompts": {"A": "x" * 601}}, headers=designer), 422, "VALIDATION_ERROR")
+    H.assert_error(app_client.post(f"/api/v1/projects/{pid}/generations", json={"provider": "test-stub", "prompts": {"D": custom}}, headers=designer), 422, "VALIDATION_ERROR")
+    r = app_client.post(f"/api/v1/projects/{pid}/generations", json={"provider": "test-stub", "prompts": {"A": custom}}, headers=designer)
+    assert r.status_code == 202, r.text
+    H.drive(r.json()["job"]["id"])
+    rev = app_client.get(f"/api/v1/revisions/{r.json()['revision']['id']}", headers=designer).json()
+    assert rev["params"]["prompts"] == {"A": custom}
+    by = {d["slot"]: d for d in rev["designs"]}
+    assert by["A"]["activeVersion"]["promptSummary"].startswith(custom + "；") and "红砖" not in by["A"]["activeVersion"]["promptSummary"]
+    assert "元素：红砖" in by["B"]["activeVersion"]["promptSummary"]
+    rg = app_client.post(f"/api/v1/designs/{by['A']['id']}/versions", json={"provider": "test-stub"}, headers=designer)
+    assert rg.status_code == 202, rg.text
+    H.drive(rg.json()["job"]["id"])
+    vs = app_client.get(f"/api/v1/designs/{by['A']['id']}/versions", headers=designer).json()
+    assert vs[0]["number"] == 2 and vs[0]["promptSummary"].startswith(custom + "；")

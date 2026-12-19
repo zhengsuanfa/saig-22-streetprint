@@ -200,3 +200,38 @@ test('E2E-09 换主题后旧元素不被静默沿用：提示、阻止生成、�
   expect(p.json.theme).toBe('黎黄陂路')
   expect(p.json.motifs).toEqual(['钟楼'])
 })
+
+// E2E-10: the AI prompt is visible and editable per style. The preview is the server's exact body for the current form;
+// an edited body reaches the stored revision and the version record (test stub = AI path in the test env); the fixed
+// safety clauses are still appended; procedural generation shows no prompt editor.
+test('E2E-10 提示词可自定义：按套查看与修改，生成记录用改后的提示词，固定约束仍附加', async ({ page }) => {
+  test.slow()
+  const pid = await newProject(page, '江汉路', ['红砖'])
+  await expect(page.getByTestId('prompt-editor')).toHaveCount(0)
+  await page.locator('#provider').selectOption('test-stub')
+  const editor = page.getByTestId('prompt-editor')
+  await expect(editor.locator('#prompt-A')).toHaveValue(/主题：武汉江岸江汉路.*元素：红砖/)
+  await expect(editor).toContainText('服务端固定附加（不可删除）：必须尊重历史建筑原貌')
+  const custom = '江汉关大楼，钟楼与花岗岩立柱，街角透视，朱砂木刻'
+  await editor.locator('#prompt-A').fill(custom)
+  await expect(editor.getByText('已自定义', { exact: true })).toHaveCount(1)
+  // empty prompt is refused, restore brings the template back
+  await editor.locator('#prompt-B').fill('')
+  await page.getByRole('button', { name: '重新生成', exact: true }).click()
+  await expect(editor.getByRole('alert')).toContainText('提示词至少 4 个字')
+  await editor.getByRole('button', { name: '恢复默认' }).nth(1).click()
+  await expect(editor.locator('#prompt-B')).toHaveValue(/主题：武汉江岸江汉路/)
+  await expect(page.getByText('三套图案已生成')).toBeHidden({ timeout: 20_000 })
+  const req = page.waitForRequest((r) => r.method() === 'POST' && /\/generations$/.test(r.url()))
+  await page.getByRole('button', { name: '重新生成', exact: true }).click()
+  expect((await req).postDataJSON()).toMatchObject({ provider: 'test-stub', prompts: { A: custom } })
+  await expect(page.getByText('三套图案已生成')).toBeVisible({ timeout: 90_000 })
+  const proj = await apiJson(page, 'GET', `/api/v1/projects/${pid}`)
+  const rev = await apiJson(page, 'GET', `/api/v1/revisions/${proj.json.activeRevisionId}`)
+  expect(rev.json.params.prompts).toEqual({ A: custom })
+  const a = rev.json.designs.find((d: { slot: string }) => d.slot === 'A')
+  expect(a.activeVersion.promptSummary.startsWith(`${custom}；`)).toBe(true)
+  expect(a.activeVersion.promptSummary).toContain('画面无文字')
+  await page.locator('#provider').selectOption('procedural')
+  await expect(page.getByTestId('prompt-editor')).toHaveCount(0)
+})
