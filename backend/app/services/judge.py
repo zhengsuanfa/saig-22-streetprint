@@ -121,7 +121,32 @@ class Runner:
 
 # ------------------------------------------------------------------ helpers
 
+def judge_generation_mode() -> Dict:
+    """What a judge run will actually use. Real AI when SAIG is configured and the server lets judge sessions spend on it;
+    otherwise the procedural generator, and the run says why (never presented as AI)."""
+    from .providers import provider_status
+
+    st = provider_status()["saig"]
+    if st["state"] != "configured":
+        return {"provider": "procedural", "ai": False, "reason": "SAIG 未配置：程序生成（非 AI）"}
+    if not settings.allow_judge_ai:
+        return {"provider": "procedural", "ai": False, "reason": "评委演示会话未开放收费 AI（STREETPRINT_ALLOW_JUDGE_AI=0）：程序生成（非 AI）"}
+    return {"provider": "saig", "ai": True, "reason": f"SAIG {st.get('model') or ''} 真实生成（失败时按服务端配置改用火山方舟）；元素由 AI 拆解"}
+
+
+def _ai_motifs(r: Runner, theme: str, location: str, requirements: str) -> Tuple[Optional[List[str]], str]:
+    """Elements from the text model (same endpoint the product uses). None + reason when it cannot be used."""
+    code, out, _ = r.call("POST", "/api/v1/ai/brief", json={"theme": theme, "location": location, "requirements": requirements[:100]},
+                          note="AI 拆解主题元素（SAIG 文本模型，约 1 次调用）")
+    if code == 200 and isinstance(out, dict) and (out.get("suggestion") or {}).get("motifs"):
+        return [str(m)[:20] for m in out["suggestion"]["motifs"]][:8], f"AI 拆解（{out.get('model') or 'SAIG'}）"
+    msg = ((out or {}).get("error") or {}).get("message") if isinstance(out, dict) else ""
+    return None, f"AI 拆解不可用（HTTP {code}{'：' + str(msg)[:60] if msg else ''}），改用规则拆分"
+
+
 def _parse_theme_input(text: str) -> Dict:
+    """Rule split of a case input「主题｜要求」. Used for the theme and requirements always; for the elements only when the
+    AI split is unavailable, and the run records which one was used."""
     theme, _, rest = text.partition("｜")
     rest = rest.strip()
     preserve = "保留" in rest or "原貌" in rest
@@ -184,10 +209,18 @@ def _export(r: Runner, pid: str, mode: str) -> Tuple[int, Dict]:
 
 def exec_theme(r: Runner, text: str) -> Dict:
     fields = _parse_theme_input(text)
-    code, proj, _ = r.call("POST", "/api/v1/projects", json={**fields, "location": "武汉 · 江岸区"}, note="按题面输入创建项目")
+    location = "武汉 · 江岸区"  # the brief's district (题面：江岸主题)
+    mode = judge_generation_mode()
+    motifs_from = "规则拆分（" + mode["reason"].split("：")[0] + "）"
+    if mode["ai"]:
+        ai, motifs_from = _ai_motifs(r, fields["theme"], location, fields["requirements"])
+        if ai:
+            fields["motifs"] = ai
+    code, proj, _ = r.call("POST", "/api/v1/projects", json={**fields, "location": location}, note=f"按题面输入创建项目（元素：{motifs_from}）")
     if code != 201:
         return {"error": f"创建项目失败 HTTP {code}", "response": _red(proj)}
-    code, gen, _ = r.call("POST", f"/api/v1/projects/{proj['id']}/generations", json={"provider": "procedural"}, note="提交生成任务（本地程序化生成，非 AI）")
+    code, gen, _ = r.call("POST", f"/api/v1/projects/{proj['id']}/generations", json={},
+                          note="提交生成任务（不指定 provider，由服务端决定：" + mode["reason"] + "）")
     if code != 202:
         return {"error": f"生成任务提交失败 HTTP {code}", "response": _red(gen)}
     job = r.drive(gen["job"]["id"])
@@ -207,7 +240,9 @@ def exec_theme(r: Runner, text: str) -> Dict:
     from .procedural import hamming
 
     dist = {a + b: round(hamming(sigs[a], sigs[b]), 3) for a, b in (("A", "B"), ("A", "C"), ("B", "C")) if a in sigs and b in sigs}
-    return {"projectId": proj["id"], "revisionId": gen["revision"]["id"], "jobId": gen["job"]["id"], "jobStatus": job.get("status"), "designs": facts, "structuralDistance": dist}
+    return {"projectId": proj["id"], "revisionId": gen["revision"]["id"], "jobId": gen["job"]["id"], "jobStatus": job.get("status"), "designs": facts,
+            "structuralDistance": dist, "generation": {"provider": gen["revision"].get("provider"), "note": (gen["revision"].get("params") or {}).get("providerNote"),
+                                                        "motifs": fields["motifs"], "motifsFrom": motifs_from}}
 
 
 def exec_switch_theme(r: Runner, text: str) -> Dict:
@@ -222,7 +257,7 @@ def exec_switch_theme(r: Runner, text: str) -> Dict:
     old_ids = [d["id"] for d in old_detail.get("designs", [])]
     old_hashes = [((d.get("activeVersion") or {}).get("master") or {}).get("sha256") for d in old_detail.get("designs", [])]
     code, proj2, _ = r.call("PATCH", f"/api/v1/projects/{pid}", json={"theme": new_theme, "version": proj["version"]}, note=f"主题改为 {new_theme}")
-    code, gen, _ = r.call("POST", f"/api/v1/projects/{pid}/generations", json={"provider": "procedural"}, note="重新生成")
+    code, gen, _ = r.call("POST", f"/api/v1/projects/{pid}/generations", json={}, note="重新生成（不指定 provider，由服务端决定：" + judge_generation_mode()["reason"] + "）")
     if code != 202:
         return {"error": f"生成提交失败 HTTP {code}", "response": _red(gen)}
     job = r.drive(gen["job"]["id"])
@@ -472,7 +507,9 @@ def execute_judge_job(db: Session, job: Job) -> Dict:
     db.add(AccessToken(token_hash=token_hash(tmp), owner_id=owner.id, purpose=f"judge-run:{run.id}", expires_at=now() + timedelta(minutes=15)))
     run.status = "running"
     run.started_at = now()
-    run.environment = {"env": settings.env, "version": APP_VERSION, "dataDir": settings.data_dir.name, "provider": "procedural", "parser": "pypdf"}
+    mode = judge_generation_mode()
+    run.environment = {"env": settings.env, "version": APP_VERSION, "dataDir": settings.data_dir.name, "provider": mode["provider"], "providerNote": mode["reason"],
+                       "parser": "pypdf"}
     db.commit()
     case = _case_def(db, run)
     t0 = time.time()

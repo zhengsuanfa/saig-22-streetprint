@@ -503,6 +503,7 @@ def image(prompt: str, *, ctx: CallCtx, seed: Optional[int] = None, size: Option
             raise SaigError("network", f"下载生成图失败（{type(e).__name__}）", upstream_id=out["upstreamId"], request_id=ctx.request_id)
     else:
         raise SaigError("bad_response", _readable("bad_response", None, "：没有 b64_json 或 url"), upstream_id=out["upstreamId"], request_id=ctx.request_id)
+    model = str(data.get("model") or model)[:80]  # the model the gateway says drew it, not only the one we asked for
     return ImageResult(raw=raw, model=model, request_id=ctx.request_id, upstream_id=out["upstreamId"], attempts=out["attempts"],
                        latency_ms=out["latencyMs"], size_requested=size)
 

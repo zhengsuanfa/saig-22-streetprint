@@ -20,13 +20,15 @@ const EMPTY: Form = { theme: '', location: '武汉 · 江岸区', motifs: [], re
 
 export default function CreateTab() {
   const app = useApp()
-  const { project, revision, ready, genJob, setGenJob, reload, setProject, openProject, setSaveState, param, setParam, go } = app
+  const { project, revision, ready, genJob, setGenJob, reload, setProject, openProject, setSaveState, param, setParam, go, me } = app
   const [form, setForm] = useState<Form>(EMPTY)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [motifDraft, setMotifDraft] = useState('')
   // the theme the current elements were chosen for; changing the theme must not silently reuse the old theme's elements
   const [motifsFor, setMotifsFor] = useState('')
+  // default: real AI (SAIG) whenever it is configured and this session may call it; procedural is the labelled fallback
   const [provider, setProvider] = useState('procedural')
+  const [providerTouched, setProviderTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [refs, setRefs] = useState<Source[]>([])
@@ -69,15 +71,15 @@ export default function CreateTab() {
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
-  useEffect(() => {
-    if (revision?.provider === 'saig' && ready?.providers?.saig?.state === 'configured') setProvider('saig')
-  }, [revision?.id, ready?.providers?.saig?.state]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const askBrief = async () => {
-    if (!project) return
+    const t = form.theme.trim()
+    if (!project && t.length < 2) { setBriefErr('先填主题（至少 2 个字），再让 AI 拆解元素'); return }
     setBriefBusy(true); setBriefErr(null)
+    const draft = { location: form.location, motifs: motifsStale ? [] : form.motifs, requirements: form.requirements }
     try {
-      setBrief(await api.aiBrief(project.id, { theme: themeNow || project.theme, location: form.location, motifs: motifsStale ? [] : form.motifs, requirements: form.requirements }))
+      // new theme: no project yet, so ask with the draft alone; saved project: same call scoped to the project
+      setBrief(project && !isNew ? await api.aiBrief(project.id, { theme: t || project.theme, ...draft }) : await api.aiBriefDraft({ theme: t, ...draft }))
     } catch (e) { setBriefErr(errText(e)) } finally { setBriefBusy(false) }
   }
 
@@ -192,6 +194,10 @@ export default function CreateTab() {
   const stubOk = !!ready?.providers?.['test-stub'] // test environment only (the server lists it nowhere else)
   const aiProvider = provider === 'saig' || provider === 'test-stub'
   const volcOk = ready?.providers?.volc?.state === 'configured'
+  const aiAllowed = me?.role !== 'judge' || !!saig?.judgeAllowed
+  useEffect(() => {
+    if (!providerTouched) setProvider(saigOk && aiAllowed ? 'saig' : 'procedural')
+  }, [saigOk, aiAllowed, providerTouched])
   const volcModel = ready?.providers?.volc?.model || ''
   const customPrompts = (): Partial<Record<Slot, string>> => {
     const out: Partial<Record<Slot, string>> = {}
@@ -206,11 +212,12 @@ export default function CreateTab() {
     if (!aiProvider || STATIC_DEMO || themeNow.length < 2) { setPreview(null); return }
     const ctrl = new AbortController()
     const t = setTimeout(() => {
-      api.promptPreview({ theme: themeNow, motifs: form.motifs, requirements: form.requirements, preserveArchitecture: form.preserveArchitecture,
-        architectureConstraints: form.preserveArchitecture ? form.architectureConstraints : '' }, ctrl.signal).then(setPreview).catch(() => undefined)
+      api.promptPreview({ theme: themeNow, location: form.location, stylePrefs: form.stylePrefs, motifs: form.motifs, requirements: form.requirements,
+        preserveArchitecture: form.preserveArchitecture, architectureConstraints: form.preserveArchitecture ? form.architectureConstraints : '' }, ctrl.signal)
+        .then(setPreview).catch(() => undefined)
     }, 300)
     return () => { clearTimeout(t); ctrl.abort() }
-  }, [aiProvider, themeNow, form.motifs, form.requirements, form.preserveArchitecture, form.architectureConstraints]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [aiProvider, themeNow, form.location, form.stylePrefs, form.motifs, form.requirements, form.preserveArchitecture, form.architectureConstraints]) // eslint-disable-line react-hooks/exhaustive-deps
   const edited = customPrompts()
   const designs = isNew ? [] : revision?.designs || []
   const sel = designs.find((d) => d.slot === slot) || designs[0]
@@ -246,14 +253,14 @@ export default function CreateTab() {
               <span>这些元素来自上一个主题「{motifsFor.trim()}」，换主题不会自动更新；直接生成会把它们写进「{themeNow}」的提示词。</span>
               <span className="row wrap" style={{ gap: 8 }}>
                 <button type="button" className="btn small ghost" onClick={() => { setMotifs([]); setErrors({ ...errors, motifs: '' }) }}>清空元素</button>
-                {!isNew && saigOk && <button type="button" className="btn small ghost" onClick={() => { setMotifs([]); setErrors({ ...errors, motifs: '' }); askBrief() }} disabled={briefBusy}>
+                {saigOk && aiAllowed && <button type="button" className="btn small ghost" onClick={() => { setMotifs([]); setErrors({ ...errors, motifs: '' }); askBrief() }} disabled={briefBusy}>
                   <Sparkles size={16} aria-hidden="true" />AI 拆解「{themeNow}」元素</button>}
                 <button type="button" className="btn small ghost" onClick={() => { setMotifsFor(themeNow); setErrors({ ...errors, motifs: '' }) }}>仍用这些元素</button>
               </span>
             </div>
           )}
           {errors.motifs && <div className="err" role="alert">{errors.motifs}</div>}
-          {!isNew && saigOk && (
+          {saigOk && aiAllowed && (
             <div style={{ marginTop: 8 }}>
               <button type="button" className="btn small ghost" onClick={askBrief} disabled={briefBusy} title="SAIG 文本模型按 JSON Schema 输出元素建议（约 1 次文本调用）">
                 {briefBusy ? <span className="spinner" style={{ width: 16, height: 16, margin: 0, borderWidth: 2 }} /> : <Sparkles size={16} aria-hidden="true" />}AI 拆解元素建议</button>
@@ -284,7 +291,7 @@ export default function CreateTab() {
             onChange={(e) => setForm({ ...form, requirements: e.target.value })} />
           <div className="counter">{form.requirements.length} / 100</div>
 
-          <label className="f">风格偏好 <span className="hint">（作为确定性的色调处理叠加在三种构图上）</span></label>
+          <label className="f">风格偏好 <span className="hint">（AI 生成时写进提示词；程序生成时作为色调处理叠加在三种构图上）</span></label>
           <div className="tags" role="group" aria-label="风格偏好">
             {STYLE_OPTIONS.map((s) => (
               <button type="button" key={s} className={`chip ${form.stylePrefs.includes(s) ? '' : 'gray'}`} style={{ border: 0, cursor: 'pointer', minHeight: 36 }} aria-pressed={form.stylePrefs.includes(s)}
@@ -320,12 +327,13 @@ export default function CreateTab() {
           )}
 
           <label className="f" htmlFor="provider">生成方式</label>
-          <select id="provider" className="input select" value={provider} onChange={(e) => setProvider(e.target.value)}>
-            <option value="procedural">本地程序化生成（非 AI · 免费 · 可复现）</option>
-            <option value="saig" disabled={!saigOk}>SAIG AI 生成（{STATIC_DEMO ? '线上演示版不可用，请本地运行' : saigOk ? `${saig?.model} · ${saig?.healthLabel || '已配置'}` : '未配置'}）</option>
+          <select id="provider" className="input select" value={provider} onChange={(e) => { setProvider(e.target.value); setProviderTouched(true) }}>
+            <option value="procedural">本地程序化生成（非 AI · 降级/可选 · 免费 · 可复现）</option>
+            <option value="saig" disabled={!saigOk || !aiAllowed}>SAIG AI 生成（{STATIC_DEMO ? '线上演示版不可用，请本地运行' : saigOk && !aiAllowed ? '评委演示会话未开放收费 AI' : saigOk ? `${saig?.model} · ${saig?.healthLabel || '已配置'}` : '未配置'}）</option>
             {stubOk && <option value="test-stub">测试桩（仅测试环境，模拟 AI 标识链路）</option>}
           </select>
           {STATIC_DEMO && <div className="hint" style={{ marginTop: 6 }} data-testid="static-no-ai">线上演示版不调用模型：SAIG AI 生成、提示词查看与修改请本地运行（见 README）。</div>}
+          {saigOk && !aiAllowed && <div className="hint" style={{ marginTop: 6 }} data-testid="judge-no-ai">评委演示会话未开放收费 AI（服务端 STREETPRINT_ALLOW_JUDGE_AI=0），默认用本地程序生成，结果标注「程序生成 · 非 AI」。</div>}
           {!saigOk && !STATIC_DEMO && <div className="hint" style={{ marginTop: 6 }}>AI 网关未配置（需 {(saig?.env || ['SAIG_BASE_URL', 'SAIG_API_KEY']).join('、')}），不会伪装成 AI 结果。</div>}
           {saigOk && provider === 'saig' && <div className="hint" style={{ marginTop: 6 }} data-testid="ai-cost">AI 生成：每套 1 次图像调用 + 1 次视觉自检（辅助），三套约 6 次，按网关计费。{volcOk ? `SAIG 限流、无额度或不可用时，自动改用火山方舟 ${volcModel} 出图（另按火山方舟计费，版本记录会注明）。` : ''}结果在印面与来源表标注「AI 生成」；涉及真实建筑仍须人工原貌复核。</div>}
           {saig?.health === 'upstream_error' && <div className="hint bad-text" style={{ marginTop: 6 }}>SAIG 最近一次调用失败：{saig.lastError?.message}</div>}
@@ -367,7 +375,7 @@ export default function CreateTab() {
       <section className="card main" aria-labelledby="designs-h">
         <div className="panel-h">
           <h2 id="designs-h">图案方案</h2>
-          <span className={`chip ${prov.cls}`}>{prov.text}</span>
+          <span className={`chip ${prov.cls}`} title={!isNew && typeof revision?.params?.providerNote === 'string' ? revision.params.providerNote : undefined}>{prov.text}</span>
           {revision && !isNew && <span className="hint">第 {revision.number} 轮</span>}
           <div className="tools">
             <div className="seg" role="group" aria-label="视图">

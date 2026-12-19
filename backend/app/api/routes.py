@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import io
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, File as FormFile, Form, Header, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
@@ -160,6 +160,19 @@ def patch_project(project_id: str, body: S.ProjectPatch, p: Principal = Depends(
 
 # ------------------------------------------------------------------ generation, revisions, designs
 
+def _resolve_provider(p: Principal, requested: Optional[str]) -> Tuple[str, Optional[str]]:
+    """No provider given: real AI (SAIG) whenever it is configured and this session may spend on it; otherwise the local
+    procedural generator, with the reason written on the revision so it is never mistaken for AI output."""
+    if requested:
+        return requested, None
+    st = providers.provider_status()["saig"]
+    if st["state"] != "configured":
+        return "procedural", "SAIG 未配置：已改用本地程序生成（非 AI）"
+    if p.role == "judge" and not settings.allow_judge_ai:
+        return "procedural", "评委演示会话未开放收费 AI（STREETPRINT_ALLOW_JUDGE_AI=0）：已改用本地程序生成（非 AI）"
+    return "saig", None
+
+
 def _check_provider(p: Principal, provider: str, simulate: Optional[str]) -> None:
     st = providers.provider_status()
     if provider not in st:
@@ -177,7 +190,8 @@ def prompt_preview(body: S.PromptPreviewIn, p: Principal = Depends(require_princ
     motifs = [m.strip()[:20] for m in body.motifs if m.strip()]
     tail = providers.prompt_tail(body.preserveArchitecture, body.architectureConstraints)
     return {
-        "slots": {s: {"name": providers.procedural.STYLES[s]["name"], "body": providers.prompt_body(s, body.theme.strip(), motifs, body.requirements), "tail": tail}
+        "slots": {s: {"name": providers.procedural.STYLES[s]["name"], "body": providers.prompt_body(s, body.theme.strip(), motifs, body.requirements, body.location, body.stylePrefs),
+                      "tail": tail}
                   for s in ("A", "B", "C")},
         "maxBody": S.PROMPT_MAX,
         "note": "图像模型只按这些文字作画；改过的方案按你的文字生成，原貌与无文字约束由服务端固定附加",
@@ -194,8 +208,9 @@ def create_generation(
     idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
 ):
     proj = own_project(db, p, project_id)
-    _check_provider(p, body.provider, body.simulate)
-    if body.prompts and body.provider == "procedural":
+    provider, note = _resolve_provider(p, body.provider)
+    _check_provider(p, provider, body.simulate)
+    if body.prompts and provider == "procedural":
         raise ApiError(422, "VALIDATION_ERROR", "程序化生成不使用提示词；自定义提示词只用于 AI 生成",
                        [{"field": "body.prompts", "message": "程序化生成不使用提示词"}])
     prior = J.find_idempotent(db, proj.owner_id, idempotency_key)
@@ -210,7 +225,7 @@ def create_generation(
         s = db.get(Source, sid)
         if not s or s.project_id != proj.id:
             raise ApiError(422, "VALIDATION_ERROR", f"参考素材 {sid} 不属于本项目")
-    rev, job = start_revision(db, proj, body.provider, body.simulate, body.referenceSourceIds, prompts=body.prompts)
+    rev, job = start_revision(db, proj, provider, body.simulate, body.referenceSourceIds, prompts=body.prompts, provider_note=note)
     if idempotency_key:
         job.idempotency_key = idempotency_key[:120]
     db.commit()
@@ -279,7 +294,8 @@ def regenerate(
     d, proj = _design(db, p, design_id)
     if d.locked:
         raise ApiError(409, "LOCKED", f"方案 {d.slot} 已锁定，解锁后才能重试")
-    _check_provider(p, body.provider, body.simulate)
+    provider, note = _resolve_provider(p, body.provider)
+    _check_provider(p, provider, body.simulate)
     prior = J.find_idempotent(db, proj.owner_id, idempotency_key)
     if prior:
         v = db.get(DesignVersion, prior.payload["version_ids"][0])
@@ -288,7 +304,7 @@ def regenerate(
     if dup:
         raise ApiError(409, "DUPLICATE_SUBMISSION", "该方案已有进行中的生成任务", {"jobId": dup.id})
     limiter.check(f"gen:{p.id}", 12, 60)
-    v, job = regenerate_slot(db, proj, d, body.provider, body.simulate)
+    v, job = regenerate_slot(db, proj, d, provider, body.simulate, provider_note=note)
     if idempotency_key:
         job.idempotency_key = idempotency_key[:120]
     db.commit()

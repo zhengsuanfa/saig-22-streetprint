@@ -24,7 +24,14 @@ saig_key_fallback() { # SAIG_API_KEY 为空（进程环境与 .env 都没有）�
   if [ -f "$ROOT/.env" ] && grep -Eq '^SAIG_API_KEY=.+' "$ROOT/.env"; then return 0; fi
   command -v security >/dev/null 2>&1 || return 0
   local had_x=0; case $- in *x*) had_x=1; set +x ;; esac
-  local k=""; k="$(security find-generic-password -a qidu -s SAIG-2026-Claude-Code -w 2>/dev/null || true)"
+  # 钥匙串项名称来自 SAIG_KEYCHAIN_ACCOUNT / SAIG_KEYCHAIN_SERVICE（进程环境或 .env），仓库里不写个人账户名；未设即跳过
+  local acct="${SAIG_KEYCHAIN_ACCOUNT:-}" svc="${SAIG_KEYCHAIN_SERVICE:-}"
+  if [ -f "$ROOT/.env" ]; then
+    [ -n "$acct" ] || acct="$(sed -n 's/^SAIG_KEYCHAIN_ACCOUNT=//p' "$ROOT/.env" | tail -1)"
+    [ -n "$svc" ] || svc="$(sed -n 's/^SAIG_KEYCHAIN_SERVICE=//p' "$ROOT/.env" | tail -1)"
+  fi
+  if [ -z "$acct" ] || [ -z "$svc" ]; then [ "$had_x" = 1 ] && set -x; return 0; fi
+  local k=""; k="$(security find-generic-password -a "$acct" -s "$svc" -w 2>/dev/null || true)"
   if [ -n "$k" ]; then export SAIG_API_KEY="$k"; echo "SAIG_API_KEY 取自钥匙串（值未打印）"; fi
   k=""
   [ "$had_x" = 1 ] && set -x

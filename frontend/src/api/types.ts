@@ -88,7 +88,7 @@ export interface BlockedItem { slot: string; design: string; product: string; pr
 
 export interface ProviderInfo {
   state: string; label: string; model: string; cost?: string; env?: string[]
-  health?: string; healthLabel?: string; textModel?: string; visionModel?: string; lastOkAt?: string | null; lastError?: { at: string; code: string; message: string } | null
+  health?: string; healthLabel?: string; judgeAllowed?: boolean; textModel?: string; visionModel?: string; lastOkAt?: string | null; lastError?: { at: string; code: string; message: string } | null
 }
 
 export interface AiMeta {

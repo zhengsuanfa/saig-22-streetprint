@@ -189,11 +189,14 @@ def test_style_prompts_carry_no_fixed_subject_motifs():
     Regression: style C used to hard-code 拱窗、清水红砖与梧桐叶, so 江汉路 came out looking like 巴公房子."""
     for slot in "ABC":
         p = providers.build_prompt(slot, "江汉路", [], "", "", True)
-        assert "主题：武汉江岸江汉路" in p
+        assert "主题：江汉路；" in p and "武汉" not in p and "江岸" not in p  # no location is invented
         for w in ("红砖", "清水", "梧桐", "拱窗", "阳台"):
             assert w not in p, (slot, w, p)
     p = providers.build_prompt("C", "江汉路", ["钟楼", "骑楼"], "", "", False)
     assert "元素：钟楼、骑楼" in p
+    # the project's own location and style preferences reach the AI prompt
+    p = providers.build_prompt("A", "江汉路", ["钟楼"], "", "", True, location="武汉 · 江汉区", style_prefs=["高对比", "低饱和"])
+    assert "主题：江汉路（武汉 江汉区）" in p and "风格偏好：高对比、低饱和" in p
 
 
 def test_custom_prompt_body_keeps_fixed_safety_tail():
@@ -204,3 +207,12 @@ def test_custom_prompt_body_keeps_fixed_safety_tail():
     assert custom.startswith("江汉关大楼钟楼，花岗岩立柱，朱砂木刻；") and "红砖" not in custom
     assert "必须尊重历史建筑原貌" in custom and "穹顶不改" in custom and custom.endswith("画面无文字、无水印、无签名、无边框")
     assert "尊重历史建筑原貌" not in providers.build_prompt("B", "江汉路", [], "", "", False, body="街景线稿")
+
+
+def test_lattice_draws_only_named_motifs():
+    """Template C used to draw arches (and some bricks / leaves) for every theme. Now it only draws what the theme,
+    elements or requirements name; the window lattice is the style and is always there."""
+    plain = P.render_lattice(P.GenInput(theme="江汉路", motifs=["钟楼", "花岗岩立柱"], seed=11), 400)
+    assert set(plain.cells) == {"lattice"}
+    named = P.render_lattice(P.GenInput(theme="黎黄陂路", motifs=["拱窗", "红砖", "梧桐"], seed=11), 400)
+    assert {"arch", "brick", "leaf", "lattice"} >= set(named.cells) >= {"arch", "leaf"}

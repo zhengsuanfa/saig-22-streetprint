@@ -181,6 +181,9 @@ export const api = {
     j<{ text: string; model: string; requestId: string; upstreamRequestId: string; latencyMs: number }>('POST', '/api/v1/ai/chat', { body: b, timeoutMs: 120000 }),
   aiBrief: (projectId: string, draft?: { theme?: string; location?: string; motifs?: string[]; requirements?: string }) =>
     j<AiBrief>('POST', `/api/v1/ai/projects/${projectId}/brief`, { body: draft, timeoutMs: 120000 }),
+  // a new theme that is not saved yet: same model call, no project
+  aiBriefDraft: (draft: { theme: string; location?: string; motifs?: string[]; requirements?: string }) =>
+    j<AiBrief>('POST', '/api/v1/ai/brief', { body: draft, timeoutMs: 120000 }),
   health: () => j<{ status: string; version: string; env: string }>('GET', '/api/v1/health'),
   ready: () => request<Readiness>('GET', '/api/v1/ready', { retries: 0 }).catch((e: ApiError) => { throw e }),
   me: () => j<Me>('GET', '/api/v1/me', { retries: 0 }),
@@ -188,7 +191,7 @@ export const api = {
   createProject: (b: Partial<Project> & { theme: string }) => j<Project>('POST', '/api/v1/projects', { body: b }),
   getProject: (id: string) => j<Project>('GET', `/api/v1/projects/${id}`),
   patchProject: (id: string, b: Record<string, unknown>) => j<Project>('PATCH', `/api/v1/projects/${id}`, { body: b }),
-  promptPreview: (draft: { theme: string; motifs: string[]; requirements: string; preserveArchitecture: boolean; architectureConstraints: string }, signal?: AbortSignal) =>
+  promptPreview: (draft: { theme: string; location: string; stylePrefs: string[]; motifs: string[]; requirements: string; preserveArchitecture: boolean; architectureConstraints: string }, signal?: AbortSignal) =>
     j<PromptPreview>('POST', '/api/v1/prompt-preview', { body: draft, signal, retries: 0 }),
   generate: (id: string, b: { provider?: string; simulate?: string | null; referenceSourceIds?: string[]; prompts?: Partial<Record<'A' | 'B' | 'C', string>> }) =>
     j<{ revision: Revision; job: Job }>('POST', `/api/v1/projects/${id}/generations`, { body: b, headers: { 'Idempotency-Key': idemKey() } }),

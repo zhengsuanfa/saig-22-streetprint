@@ -210,7 +210,7 @@ test('E2E-10 提示词可自定义：按套查看与修改，生成记录用改�
   await expect(page.getByTestId('prompt-editor')).toHaveCount(0)
   await page.locator('#provider').selectOption('test-stub')
   const editor = page.getByTestId('prompt-editor')
-  await expect(editor.locator('#prompt-A')).toHaveValue(/主题：武汉江岸江汉路.*元素：红砖/)
+  await expect(editor.locator('#prompt-A')).toHaveValue(/主题：江汉路（武汉 江岸区）.*元素：红砖/) // the project's own location, not a fixed one
   await expect(editor).toContainText('服务端固定附加（不可删除）：必须尊重历史建筑原貌')
   const custom = '江汉关大楼，钟楼与花岗岩立柱，街角透视，朱砂木刻'
   await editor.locator('#prompt-A').fill(custom)
@@ -220,7 +220,7 @@ test('E2E-10 提示词可自定义：按套查看与修改，生成记录用改�
   await page.getByRole('button', { name: '重新生成', exact: true }).click()
   await expect(editor.getByRole('alert')).toContainText('提示词至少 4 个字')
   await editor.getByRole('button', { name: '恢复默认' }).nth(1).click()
-  await expect(editor.locator('#prompt-B')).toHaveValue(/主题：武汉江岸江汉路/)
+  await expect(editor.locator('#prompt-B')).toHaveValue(/主题：江汉路（武汉 江岸区）/)
   await expect(page.getByText('三套图案已生成')).toBeHidden({ timeout: 20_000 })
   const req = page.waitForRequest((r) => r.method() === 'POST' && /\/generations$/.test(r.url()))
   await page.getByRole('button', { name: '重新生成', exact: true }).click()

@@ -27,7 +27,7 @@
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `SAIG_BASE_URL` | — | 网关地址（含 `/v1`） |
-| `SAIG_API_KEY` | — | 密钥。为空时 `scripts/sp start` 会静默尝试钥匙串 `SAIG-2026-Claude-Code`（账户 qidu）；仍为空则显示「未配置」 |
+| `SAIG_API_KEY` | — | 密钥。为空时 `scripts/sp start` 会按 `SAIG_KEYCHAIN_ACCOUNT` / `SAIG_KEYCHAIN_SERVICE`（进程环境或 `.env`）静默尝试 macOS 钥匙串；两者未设则不读，失败即视为「未配置」，从不打印 |
 | `SAIG_MODEL` | `qwen4-max` | 文本模型：连通自检、多轮对话、结构化元素建议 |
 | `SAIG_VISION_MODEL` | 同 `SAIG_MODEL` | 视觉模型（生成图辅助自检） |
 | `SAIG_IMAGE_MODEL` | `qwen-image-2.0` | 图像模型 |

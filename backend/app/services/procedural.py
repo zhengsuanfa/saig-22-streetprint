@@ -71,6 +71,7 @@ class GenOutput:
     features: Dict[str, bool]
     summary: str
     depicts_architecture: bool
+    cells: Dict[str, int] = field(default_factory=dict)  # template C: motif kinds actually drawn
 
 
 def _hex(c: Tuple[int, int, int]) -> str:
@@ -432,13 +433,17 @@ def render_lattice(inp: GenInput, S: int) -> GenOutput:
     d = ImageDraw.Draw(img)
     n = rng.choice([5, 6])
     cell = S / n
+    # motifs come only from what the theme / elements / requirements mention: no arches, bricks or leaves the user did
+    # not ask for. The window lattice is the style itself, so it is always there (and alone when nothing else matched).
     kinds = ["arch", "brick", "leaf", "lattice"]
-    weights = [3 if f["arch"] or True else 1, 2 if f["brick"] else 1, 3 if f["trees"] else 1, 2]
+    weights = [3 if f["arch"] else 0, 2 if f["brick"] else 0, 3 if f["trees"] else 0, 2]
+    used: Dict[str, int] = {k: 0 for k in kinds}
     for r in range(n + 1):
         for c in range(n + 1):
             off = (cell / 2) if r % 2 else 0
             x0, y0 = c * cell - off, r * cell
             kind = rng.choices(kinds, weights)[0]
+            used[kind] += 1
             m = cell * 0.08
             if kind == "arch":
                 aw = cell - 2 * m
@@ -480,7 +485,9 @@ def render_lattice(inp: GenInput, S: int) -> GenOutput:
                     yy = y0 + im + (cell - 2 * im) * k / 3
                     d.line([(x0 + im, yy), (x0 + cell - im, yy)], fill=bg, width=max(1, int(cell * 0.02)))
     summary = _summary("C 窗格节奏", inp, f)
-    return GenOutput(img, [], [_hex(c) for c in [brick, sage, ochre, bg, green]], f, summary, True)
+    out = GenOutput(img, [], [_hex(c) for c in [brick, sage, ochre, bg, green]], f, summary, True)
+    out.cells = {k: v for k, v in used.items() if v}  # which motif kinds were actually drawn (checked by tests)
+    return out
 
 
 RENDERERS = {"A": render_woodcut, "B": render_cyanotype, "C": render_lattice}

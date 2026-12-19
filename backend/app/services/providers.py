@@ -63,7 +63,8 @@ def provider_status() -> Dict[str, Dict]:
             "visionModel": st["visionModel"],
             "lastOkAt": st.get("lastOkAt"),
             "lastError": st.get("lastError"),
-            "cost": "按网关计费：每套 1 次图像调用 + 1 次视觉自检；评委演示默认不调用",
+            "cost": "按网关计费：每套 1 次图像调用 + 1 次视觉自检" + ("；评委演示会话也可调用（STREETPRINT_ALLOW_JUDGE_AI=1）" if settings.allow_judge_ai else "；评委演示会话不调用（STREETPRINT_ALLOW_JUDGE_AI=0）"),
+            "judgeAllowed": settings.allow_judge_ai,  # whether a judge demo session may spend on SAIG (server switch)
             "env": ["SAIG_BASE_URL", "SAIG_API_KEY", "SAIG_IMAGE_MODEL", "SAIG_MODEL"],
         },
         "volc": volc.status_public(),  # not a selectable provider: used only inside the SAIG path when SAIG cannot draw
@@ -71,9 +72,15 @@ def provider_status() -> Dict[str, Dict]:
     }
 
 
-def prompt_body(slot: str, theme: str, motifs: List[str], requirements: str) -> str:
-    """The creative part of an AI prompt — what the user sees and may edit before generating."""
-    parts = [f"主题：武汉江岸{theme}", STYLE_PROMPTS[slot]]
+def prompt_body(slot: str, theme: str, motifs: List[str], requirements: str, location: str = "",
+                style_prefs: Optional[List[str]] = None) -> str:
+    """The creative part of an AI prompt — what the user sees and may edit before generating. Everything in it comes
+    from the project (theme, its own location, elements, style preferences, requirements) plus the slot's style."""
+    loc = " ".join((location or "").replace("·", " ").split())  # "武汉 · 江岸区" -> "武汉 江岸区"
+    parts = [f"主题：{theme}" + (f"（{loc}）" if loc else ""), STYLE_PROMPTS[slot]]
+    prefs = [s.strip() for s in (style_prefs or []) if s and s.strip()]
+    if prefs:
+        parts.append("风格偏好：" + "、".join(prefs[:6]))
     if motifs:
         parts.append("元素：" + "、".join(motifs))
     if requirements:
@@ -91,9 +98,9 @@ def prompt_tail(preserve: bool, constraints: str) -> str:
 
 
 def build_prompt(slot: str, theme: str, motifs: List[str], requirements: str, constraints: str, preserve: bool,
-                 body: Optional[str] = None) -> str:
+                 body: Optional[str] = None, location: str = "", style_prefs: Optional[List[str]] = None) -> str:
     """Final prompt = the user's edited body (if any) or the template body, plus the fixed tail."""
-    head = (body or "").strip().rstrip("；;。.") or prompt_body(slot, theme, motifs, requirements)
+    head = (body or "").strip().rstrip("；;。.") or prompt_body(slot, theme, motifs, requirements, location, style_prefs)
     return head + "；" + prompt_tail(preserve, constraints)
 
 

@@ -56,12 +56,14 @@ def params_of(project: Project) -> Dict:
 
 
 def start_revision(db: Session, project: Project, provider: str, simulate: Optional[str], reference_source_ids: List[str],
-                   prompts: Optional[Dict[str, str]] = None) -> Tuple[Revision, Job]:
+                   prompts: Optional[Dict[str, str]] = None, provider_note: Optional[str] = None) -> Tuple[Revision, Job]:
     prev = db.get(Revision, project.active_revision_id) if project.active_revision_id else None
     number = (db.query(func.max(Revision.number)).filter(Revision.project_id == project.id).scalar() or 0) + 1
     params = params_of(project)
     if prompts:
         params["prompts"] = dict(prompts)  # user-edited AI prompt bodies, reused by single-slot regeneration
+    if provider_note:
+        params["providerNote"] = provider_note  # why this revision is not AI (provider left to the server and SAIG unusable)
     rev = Revision(id=new_id("rev"), project_id=project.id, number=number, params=params, provider=provider, status="queued")
     db.add(rev)
     db.flush()
@@ -120,7 +122,8 @@ def _carry_version(db: Session, design: Design, ov: DesignVersion) -> DesignVers
     return nv
 
 
-def regenerate_slot(db: Session, project: Project, design: Design, provider: str, simulate: Optional[str]) -> Tuple[DesignVersion, Job]:
+def regenerate_slot(db: Session, project: Project, design: Design, provider: str, simulate: Optional[str],
+                    provider_note: Optional[str] = None) -> Tuple[DesignVersion, Job]:
     number = (db.query(func.max(DesignVersion.number)).filter(DesignVersion.design_id == design.id).scalar() or 0) + 1
     v = DesignVersion(id=new_id("dv"), design_id=design.id, number=number, status="pending", provider=provider)
     db.add(v)
@@ -130,7 +133,8 @@ def regenerate_slot(db: Session, project: Project, design: Design, provider: str
         owner_id=project.owner_id,
         project_id=project.id,
         kind="generate",
-        payload={"revision_id": design.revision_id, "version_ids": [v.id], "provider": provider, "simulate": simulate, "carried": []},
+        payload={"revision_id": design.revision_id, "version_ids": [v.id], "provider": provider, "simulate": simulate, "carried": [],
+                 **({"providerNote": provider_note} if provider_note else {})},
         dedupe_key=f"gen-slot:{design.id}",
         max_attempts=3,
     )
@@ -197,7 +201,8 @@ def execute_generate_job(db: Session, job: Job) -> Dict:
             constraints=project.architecture_constraints or "", style_prefs=list(project.style_prefs or []), seed=seed,
         )
         custom = ((rev.params or {}).get("prompts") or {}).get(design.slot)
-        prompt = providers.build_prompt(design.slot, project.theme, inp.motifs, inp.requirements, inp.constraints, project.preserve_architecture, body=custom)
+        prompt = providers.build_prompt(design.slot, project.theme, inp.motifs, inp.requirements, inp.constraints, project.preserve_architecture, body=custom,
+                                        location=project.location or "", style_prefs=list(project.style_prefs or []))
         if custom and provider != "procedural":
             J.log(job, "prompt", slot=design.slot, source="custom")
         try:

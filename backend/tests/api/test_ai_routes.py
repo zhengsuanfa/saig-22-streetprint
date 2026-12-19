@@ -140,3 +140,45 @@ def test_brief_uses_draft_theme_and_judge_switch(app_client, fake, designer, mon
     monkeypatch.setattr(settings, "allow_judge_ai", True)
     r = app_client.post(f"/api/v1/ai/projects/{demo['projectId']}/brief", json={"theme": "江汉路", "motifs": []}, headers=jh)
     assert r.status_code == 200, r.text
+
+
+def test_brief_for_an_unsaved_theme_and_ai_by_default(app_client, fake, designer, monkeypatch):
+    """A new theme can be split into elements before the project exists (POST /ai/brief); the model name returned is the
+    gateway's. Generation with no provider uses SAIG when it is configured and the session may spend on it, and falls back
+    to the procedural generator with the reason on the revision otherwise (judge session with the switch off)."""
+    good = '{"motifs":["钟楼","花岗岩立柱","街灯"],"styleNotes":{"A":"街角透视木刻","B":"正立面蓝晒线稿","C":"窗格四方连续"},"cautions":[]}'
+    seen = []
+
+    def transport(method, url, body, timeout):
+        seen.append((url, body))
+        if url.endswith("/chat/completions"):
+            return httpx.Response(200, json={"id": "r1", "model": "qwen4-max-2026", "choices": [{"message": {"content": good}}]},
+                                  headers={"x-request-id": "gw-1"}, request=httpx.Request(method, url))
+        return httpx.Response(429, json={"error": {"message": "busy"}}, request=httpx.Request(method, url))
+
+    saig.set_transport(transport)
+    r = app_client.post("/api/v1/ai/brief", json={"theme": "江汉路", "location": "武汉 · 江汉区"}, headers=designer)
+    assert r.status_code == 200, r.text
+    assert r.json()["suggestion"]["motifs"][0] == "钟楼" and r.json()["model"] == "qwen4-max-2026"
+    assert "主题：江汉路；地点：武汉 · 江汉区" in seen[-1][1]["messages"][-1]["content"]
+    H.assert_error(app_client.post("/api/v1/ai/brief", json={"theme": ""}, headers=designer), 422, "VALIDATION_ERROR")
+    H.assert_error(app_client.post("/api/v1/ai/brief", json={"theme": "江汉路"}), 401)
+
+    # no provider given + SAIG configured -> the job is an AI job (it reaches the image endpoint)
+    proj = H.create_project(app_client, designer, "江汉路", ["钟楼"])
+    g = app_client.post(f"/api/v1/projects/{proj['id']}/generations", json={}, headers=designer)
+    assert g.status_code == 202, g.text
+    assert g.json()["revision"]["provider"] == "saig" and "providerNote" not in g.json()["revision"]["params"]
+    c = app_client.post(f"/api/v1/jobs/{g.json()['job']['id']}/cancel", headers=designer)  # leave no queued job behind
+    assert c.status_code == 200 and c.json()["status"] == "cancelled", c.text
+
+    # judge session with the switch off -> procedural, and the revision says why
+    jh, demo = H.new_demo(app_client)
+    monkeypatch.setattr(settings, "allow_judge_ai", False)
+    H.assert_error(app_client.post("/api/v1/ai/brief", json={"theme": "江汉路"}, headers=jh), 403, "FORBIDDEN")
+    g2 = app_client.post(f"/api/v1/projects/{demo['projectId']}/generations", json={}, headers=jh)
+    assert g2.status_code == 202, g2.text
+    rev = g2.json()["revision"]
+    assert rev["provider"] == "procedural" and "STREETPRINT_ALLOW_JUDGE_AI=0" in rev["params"]["providerNote"]
+    assert H.drive(g2.json()["job"]["id"]) == "succeeded"
+    assert app_client.get("/api/v1/ready").json()["providers"]["saig"]["judgeAllowed"] is False

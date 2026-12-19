@@ -258,7 +258,7 @@ Slot = Literal["A", "B", "C"]
 
 
 class GenerationIn(BaseModel):
-    provider: Provider = "procedural"
+    provider: Optional[Provider] = Field(default=None, description="留空 = 自动：SAIG 可用且本会话允许调用收费 AI 时用 saig；否则用本地程序生成（非 AI），并在版本里写明原因")
     referenceSourceIds: List[str] = Field(default_factory=list, max_length=6)
     simulate: Simulate = Field(default=None, description="演练：模拟上游超时（仅评委演示/测试环境）")
     prompts: Dict[Slot, str] = Field(default_factory=dict, description="自定义提示词正文（仅 AI 生成，按套 A/B/C）：替换主题/风格/元素/要求部分；原貌与无文字约束由服务端固定附加")
@@ -279,6 +279,8 @@ class GenerationIn(BaseModel):
 
 class PromptPreviewIn(BaseModel):
     theme: str = Field(min_length=1, max_length=60)
+    location: str = Field(default="", max_length=60)
+    stylePrefs: List[str] = Field(default_factory=list, max_length=6)
     motifs: List[str] = Field(default_factory=list, max_length=8)
     requirements: str = Field(default="", max_length=100)
     preserveArchitecture: bool = True
@@ -291,7 +293,7 @@ class GenerationOut(BaseModel):
 
 
 class RegenerateIn(BaseModel):
-    provider: Provider = "procedural"
+    provider: Optional[Provider] = Field(default=None, description="留空 = 自动：SAIG 可用且本会话允许调用收费 AI 时用 saig；否则用本地程序生成（非 AI），并在版本里写明原因")
     simulate: Simulate = None
 
 

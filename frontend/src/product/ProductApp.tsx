@@ -55,7 +55,9 @@ export function provenance(rev: Revision | null): { text: string; cls: string } 
   const services = Array.from(new Set(vs.filter((v) => v!.aiGenerated).map((v) => providerName(v!.provider))))
   if (ai === vs.length) return { text: `AI 生成图案（${services.join(' + ')}）`, cls: '' }
   if (ai) return { text: `混合：${ai} 套 AI 生成 · ${vs.length - ai} 套程序生成`, cls: '' }
-  return { text: '程序生成 · 非 AI', cls: 'blue' }
+  const note = typeof rev?.params?.providerNote === 'string' ? rev.params.providerNote : ''
+  // provider left to the server and SAIG unusable: say it is the fallback, not a choice
+  return { text: note ? '程序生成 · 非 AI（SAIG 不可用时的降级）' : '程序生成 · 非 AI', cls: 'blue' }
 }
 
 export default function ProductApp() {
@@ -257,7 +259,7 @@ function Hero() {
         ) : (
           <h1>{project?.theme || '新建文创主题'}{project && <button className="iconbtn" aria-label="修改主题名称" onClick={() => { setTitle(project.theme); setEditing(true) }}><Pencil size={22} /></button>}</h1>
         )}
-        <div className="loc"><MapPin size={18} />{project?.location || '武汉 · 江岸区'}{project?.isSample && <span className="chip gray" style={{ marginLeft: 10 }}>由样本复制的演示项目</span>}</div>
+        <div className="loc"><MapPin size={18} />{project?.location || '未填写地点'}{project?.isSample && <span className="chip gray" style={{ marginLeft: 10 }}>由样本复制的演示项目</span>}</div>
       </div>
       <div className="right">
         <span className="pill" role="status" aria-live="polite">{pill}</span>
@@ -289,7 +291,7 @@ function HistoryDialog({ open, onClose, onChanged }: { open: boolean; onClose: (
         <div key={r.id} className="row" style={{ borderBottom: '1px solid var(--line)', padding: '12px 0', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ minWidth: 220 }}>
             <b className="serif" style={{ fontSize: 18 }}>第 {r.number} 轮 · {String(r.params.theme || '')}</b>
-            <div className="hint">{new Date(r.createdAt).toLocaleString()} · {r.isSample ? '样本（预生成）' : r.provider === 'procedural' ? '程序生成' : r.provider === 'saig' ? 'AI 生成（SAIG）' : r.provider} · {r.status}</div>
+            <div className="hint">{new Date(r.createdAt).toLocaleString()} · {r.isSample ? '样本（预生成）' : r.provider === 'procedural' ? (r.params?.providerNote ? '程序生成（降级：SAIG 不可用）' : '程序生成') : r.provider === 'saig' ? 'AI 生成（SAIG，失败时火山方舟）' : providerName(r.provider)} · {r.status}</div>
             <div className="hint mono">{r.id}</div>
           </div>
           <div className="row" style={{ gap: 8 }}>

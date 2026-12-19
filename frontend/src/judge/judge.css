@@ -64,6 +64,9 @@
 .jp-scope .chip { justify-content: center; }
 .jp-status li { display: flex; gap: 12px; align-items: flex-start; padding: 8px 10px; background: #f8efe5; border-radius: 10px; }
 .jp-status .row { gap: 8px; }
+/* env-var names and model ids are long unbroken tokens: let them wrap inside the row at 320 px */
+.jp-status li > .grow { min-width: 0; }
+.jp-status .hint, .jp-status .chip { overflow-wrap: anywhere; white-space: normal; }
 .jp-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 7px; flex: none; }
 .jp-dot.ok { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .jp-dot.bad { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
