@@ -1,15 +1,61 @@
+<div align="center">
+
 # 街印 · 老街文创图案设计助手
+
+**输入老街主题，出三套可直接打样的文创图案**
+
+SAIG 黑客松 · 赛题 #22
+
+[![真实接入 SAIG](https://img.shields.io/badge/SAIG-%E7%9C%9F%E5%AE%9E%E6%8E%A5%E5%85%A5-2ea44f)](#真实接入-api-声明)
+![模型](https://img.shields.io/badge/qwen--image--2.0%20%C2%B7%20qwen4--max-blue)
+![火山方舟](https://img.shields.io/badge/%E7%81%AB%E5%B1%B1%E6%96%B9%E8%88%9F-Seedream%204.0-orange)
+![测试](https://img.shields.io/badge/%E8%87%AA%E5%8A%A8%E5%8C%96%E5%9B%9E%E5%BD%92-285%20%E9%80%9A%E8%BF%87-brightgreen)
+![仓库不含密钥](https://img.shields.io/badge/%E4%BB%93%E5%BA%93-%E4%B8%8D%E5%90%AB%E5%AF%86%E9%92%A5-lightgrey)
+
+[在线演示](https://saig-22-streetprint.netlify.app) · [演示视频](https://bcn0wztihsfk.feishu.cn/file/HAKLbDJXvoT5RNxDxh0cOZSSnwb) · [评委页面](https://saig-22-streetprint.netlify.app/judge) · [快速开始](#快速开始)
+
+</div>
+
+<p align="center"><img src="evidence/saig/business-01-ai-designs.png" width="860" alt="街印：SAIG 实时生成的三套图案方案"></p>
+
+## 一眼看懂
+
+- **解决什么**：老街文创要做得快又能直接印。输入一个江岸主题，出三套图案，自动套到明信片、帆布袋、冰箱贴，导出带出血的生产 PDF 和素材来源表。
+- **给谁用**：文创设计师和印前人员。评委另有独立的 `/judge` 页面，可以逐题实测 8 道考题。
+- **AI 做了什么**：SAIG `qwen-image-2.0` 实时画三套图案（朱砂木刻、蓝晒线稿、四方连续纹样），`qwen4-max` 拆解主题元素，并对出图做视觉自检。SAIG 限流或失败时，自动改用火山方舟 `doubao-seedream-4-0-20260415`。
+- **最值得看的一处**：本地打开 `/judge`，点「开始 5 分钟演示」；或在创作页换一个新主题，点「生成三套图案」。卡片上会标「AI 生成」和出图服务，版本记录里能看到模型、请求 ID 和提示词。
+- **怎么保证可靠**：9 份 PDF 用独立解析器复核裁切框和出血框（误差 ≤ 0.1 mm）。AI 图逐张标识并写进来源表。涉及真实建筑的方案没有经过人工原貌复核时，正式导出返回 409。
 
 街印是给设计师和印前人员用的文创设计台。输入一个江岸老街主题（如巴公房子、黎黄陂路），它生成三套构图不同的图案，用同一几何变换套到明信片、帆布袋印花区和冰箱贴上，做印刷预检（出血、安全区、分辨率、来源、AI 标识、建筑原貌），最后导出 9 份独立的生产 PDF、素材来源表和校验和。目标是让一批老街文创能直接拿去打样，同时守住「只用自有或公有领域素材、AI 内容加标识、建筑尊重原貌」三条红线。
 
-SAIG 黑客松 · 赛题 #22（发单方：江岸区墨以文化；验收导师席：T04 文化创意与内容）。
+发单方：江岸区墨以文化；验收导师席：T04 文化创意与内容。
 
 | 评审入口 | 地址 |
 |---|---|
-| 在线演示 | https://saig-22-streetprint.netlify.app （静态只读版，见「线上演示版」） |
+| 在线演示 | https://saig-22-streetprint.netlify.app （静态只读快照，不调用模型，见「线上演示版」） |
 | 代码仓库 | https://github.com/zhengsuanfa/saig-22-streetprint/tree/feat/saig-22 |
 | 演示视频 | 见下方「赛题对应」 |
 | 评委页面 | 线上 https://saig-22-streetprint.netlify.app/judge （只读）；本地 `http://127.0.0.1:5122/judge`；评委手册 [JUDGE.md](JUDGE.md) |
+
+## 真实接入 API 声明
+
+> 本项目接入了真实的 SAIG 大模型 API（OpenAI 兼容接口，`/chat/completions`、`/images/generations`），另接入火山方舟图像 API（`/images/generations`）作为可选项和备用。界面上标「AI 生成」的图案，都是服务端用 `.env` 里的密钥实时调用模型得到的，不是 mock，也不是预录。模型不可用时界面标「程序生成 · 非 AI」，不会冒充 AI。仓库里不含任何密钥，只在 [.env.example](.env.example) 里列出变量名。
+
+| AI 能力 | 模型 | 调用入口 | 代码位置 | 模型不可用时 |
+|---|---|---|---|---|
+| 三套图案生成、单套重生成（默认） | SAIG `qwen-image-2.0` | `POST /api/v1/projects/{id}/generations`、`POST /api/v1/designs/{id}/versions`（worker 任务） | [`saig.py` image](backend/app/services/saig.py#L476)、[`providers.py` run_saig](backend/app/services/providers.py#L186)、[`generation.py`](backend/app/services/generation.py#L214) | 限流、超时、连不上、凭据或上游故障时，改用火山方舟画一次，并在版本记录写明原因。两家都失败时任务失败，写明两处原因，不悄悄换成程序生成 |
+| 图案生成（可选，或 SAIG 的备用） | 火山方舟 `doubao-seedream-4-0-20260415` | 同上；创作页「生成方式」选「火山方舟 AI 生成」 | [`volc.py` image](backend/app/services/volc.py#L72) | 失败时反过来改用 SAIG 一次。账户欠费、模型未开通时给出可读提示 |
+| 出图视觉自检（辅助） | SAIG `qwen4-max`（视觉） | 随 SAIG 出图自动执行 | [`providers.py` vision_selfcheck](backend/app/services/providers.py#L151)、[`saig.py` vision_json](backend/app/services/saig.py#L459) | 只记录自检出错的原因，不影响出图。只作提示，不替代人工原貌复核。火山方舟出图不做自检 |
+| AI 拆解元素建议 | SAIG `qwen4-max`（JSON Schema 结构化输出） | `POST /api/v1/ai/brief`、`POST /api/v1/ai/projects/{id}/brief` | [`ai_routes.py` _run_brief](backend/app/api/ai_routes.py#L159) | 返回错误和 requestId，用户手写元素。评委实测里改用规则拆分，并写明「改用规则拆分」 |
+| 评委 8 题实测里的生成 | 同上（服务端选择） | `POST /api/v1/judge/runs` | [`judge.py` _ai_motifs / _generate](backend/app/services/judge.py#L142) | AI 生成失败时降级为程序生成重跑一次，结果写明「AI 失败，已降级为程序生成（非 AI）」 |
+| 连通自检 | SAIG `qwen4-max` | `POST /api/v1/ai/ping`（只回复「SAIG OK」） | [`ai_routes.py` ping](backend/app/api/ai_routes.py#L72) | 显示失败原因 |
+| 通用对话接口（只有 API，界面未使用） | SAIG `qwen4-max` | `POST /api/v1/ai/chat`（仅设计师 / 管理员；公开评委模式关闭） | [`ai_routes.py` chat](backend/app/api/ai_routes.py#L99) | 返回错误 |
+
+以下由代码确定性完成，不调用模型：本地程序生成的三套构图（[`procedural.py`](backend/app/services/procedural.py)，界面标「程序生成 · 非 AI」）、提示词拼装与预览、商品套用的几何变换、印刷 PDF（裁切框、出血框、裁切标记、安全线）、印刷预检、素材来源表 CSV、SHA-256 校验和打样包 ZIP、评委 8 题的核验与判定。豆包语音合成只在本机录制演示视频时生成旁白，产品不使用。
+
+真实调用证据：SAIG 的真实联调和完整业务链路记录在 [evidence/saig/](evidence/saig/)，例如 [business-run.json](evidence/saig/business-run.json)、[test-real-backend.json](evidence/saig/test-real-backend.json)，逐次请求统计见 [docs/saig.md](docs/saig.md)。火山方舟在 2026-12-19 本机实测出图：1 次校验和 1 组三套方案，都成功，记录在本机审计表 `ai_calls`，不入库。
+
+线上站当前状态：https://saig-22-streetprint.netlify.app 是 2026-12-19 部署的静态只读快照（提交 `60c6178`）。它不连后端、不调用模型，展示的是录制好的真实页面数据，包括「咸安坊」三套 SAIG AI 方案和生成记录。在线上点生成等写操作，会提示不支持（HTTP 501）。之后的改动还没有重新部署，包括火山方舟选项、评委 AI 默认开启和公开评委模式。要实时调用 SAIG 和火山方舟，请在本地运行：`scripts/sp start`，再打开 `http://127.0.0.1:5122/`。
 
 ## 赛题对应
 
@@ -21,14 +67,14 @@ SAIG 黑客松 · 赛题 #22（发单方：江岸区墨以文化；验收导师�
 
 ## 功能亮点
 
-### #22 老街文创图案设计助手
+### 🏮 #22 老街文创图案设计助手
 
-- 三套方案构图和视觉语言各不相同（朱砂街角木刻、蓝晒立面、窗格节奏）；接入 SAIG 图像模型真实生成，保留程序生成路径，界面分别标注“AI 生成”或“程序生成”。
+- 三套方案构图和视觉语言各不相同（朱砂木刻、蓝晒线稿、四方连续纹样），模板只定画法，画面主体按主题本身决定。默认用 SAIG 图像模型真实生成，可选火山方舟（Seedream）；一家限流或失败时自动改用另一家并写明原因；两家都不可用时才用本地程序生成，界面、版本记录和来源表标注「程序生成 · 非 AI」。
 - 一套图案自动适配冰箱贴 60×60、明信片 148×100、帆布袋印花区 200×240（mm），导出 9 件生产 PDF，出血 3 mm、300 ppi；用独立 PDF 解析器复核成品尺寸、出血和像素，与规格一致。
 - 生产就绪检查：真实建筑未经人工原貌复核时，正式导出返回 409 拒绝，只能导出校样包。
 - AI 提示词可见可改：选 SAIG 时，创作页按 A/B/C 显示服务端实际发送的提示词，可直接修改；改过的方案按你的文字生成，单套重试沿用，并写进版本记录。原貌与“画面无文字、无水印”两条约束由服务端固定附加，不能删除。换主题时，若元素仍属于旧主题，页面会提示，并在确认前阻止生成。
 - 打样包含 9 件 PDF、校样、样机图、素材来源表、规格清单和 SHA-256 校验文件，独立 shasum 核对通过。
-- 自动化回归 285 项（后端 266、浏览器 E2E 18、静态 1）；另有 SAIG 真实联调 7 项；三品类 3D 样机预览按需加载，WebGL 不可用时静态降级。
+- 自动化回归 285 项（后端 266、浏览器 E2E 18、静态 1）；另有 SAIG 真实联调 7 项，火山方舟真实出图已验证；评委 8 题实测默认实时调用 AI，AI 失败时降级为程序生成并标注；三品类 3D 样机预览按需加载，WebGL 不可用时静态降级。
 
 ## 快速开始
 
@@ -252,7 +298,7 @@ saig-22-streetprint/
 | 打样导出页：「可生产 0/9」和逐件预检原因（快照） | 导出（线上一律拒绝，不重放任何结果）、下载约 98 MB 的打样 ZIP |
 | 评委专页：题面、状态快照、8 题、测试材料下载 | 加载演示、单题实测、批量重测、报告导出 |
 
-禁用的操作：所有写操作（非 GET 请求，包括生成、自定义主题、修改提示词、导出）在线上一律拒绝，提示「线上演示版不调用模型、不写数据：生成、自定义主题与导出等操作请本地运行（见 README）」。线上不保存、也不重放任何写操作的结果，输入任何主题都不会返回预置图案。印刷母版（每张 11–12 MB）只放缩小的显示预览；体积超预算的原图、PDF 和 ZIP 都提示「本地运行可得」，不会拿首页内容冒充文件。
+禁用的操作：所有写操作（非 GET 请求，包括生成、自定义主题、修改提示词、导出）在线上一律拒绝。当前部署的 `60c6178` 快照提示「线上静态演示版不支持这个操作（不写数据、不调用模型）；完整功能请本地运行（见 README）」（HTTP 501）。代码里已改为「线上演示版不调用模型、不写数据：生成、自定义主题与导出等操作请本地运行（见 README）」，重新部署后生效。线上不保存、也不重放任何写操作的结果，输入任何主题都不会返回预置图案。印刷母版（每张 11–12 MB）只放缩小的显示预览；体积超预算的原图、PDF 和 ZIP 都提示「本地运行可得」，不会拿首页内容冒充文件。
 
 快照由真实 Chrome 打开本地开发栈上的真实页面录制，不手写数据，总量约 40 MB。重新生成与检查：
 
@@ -347,7 +393,9 @@ STATIC_BASE=<地址> npx playwright test -c playwright.static.config.ts         
 - 数据库是单机 SQLite，没有做 PostgreSQL 适配。
 - 运行时是 Python 3.9，部分依赖公告暂时修不了。部署后端或多人共用之前，必须先升级到 Python 3.11+，再升级 pillow 13、python-multipart、starlette 1.x、anyio，迁移到 vite 8 与 react-router 7，然后重新审计、全量回归。
 - SAIG 费用按网关计价，本仓库查不到单价。
-- 线上演示版只读，不含后端，不调用模型，见「线上演示版」。
+- 火山方舟按张计费，账户需要有余额。欠费时出图返回 403，界面提示账户欠费、需到火山方舟控制台充值；本服务不会代为充值。
+- 只给图像模型一个主题名、不填元素时，模型可能不认识这个名字，画成泛泛的街景。界面会提示先用「AI 拆解元素建议」或手写几个元素。
+- 线上演示版只读，不含后端，不调用模型，而且仍是 `60c6178` 的旧快照，见「线上演示版」。公开评委模式（`scripts/sp start-public`）只在本机可用，还没有对外开放。
 
 ## 附录
 
