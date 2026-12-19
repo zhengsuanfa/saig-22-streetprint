@@ -1,22 +1,38 @@
 <div align="center">
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.jpg">
+  <img src="docs/readme/banner-light.jpg" width="880" alt="街印 · 老街文创图案设计助手（右侧三套图案由 SAIG AI 生成）">
+</picture>
+
 # 街印 · 老街文创图案设计助手
 
-**输入老街主题，出三套可直接打样的文创图案**
+A print-ready pattern studio for Wuhan's old Jiang'an streets: one theme in, three designs and nine production PDFs out.<br>
+输入老街主题，出三套可直接打样的文创图案 · SAIG 黑客松赛题 #22
 
-SAIG 黑客松 · 赛题 #22
+[![SAIG](https://img.shields.io/badge/SAIG-%E7%9C%9F%E5%AE%9E%E6%8E%A5%E5%85%A5-2ea44f?style=flat-square)](#真实接入-api-声明)
+![模型](https://img.shields.io/badge/%E6%A8%A1%E5%9E%8B-qwen--image--2.0%20%C2%B7%20qwen4--max-e8632b?style=flat-square)
+![火山方舟](https://img.shields.io/badge/%E7%81%AB%E5%B1%B1%E6%96%B9%E8%88%9F-Seedream%204.0%20%E5%A4%87%E7%94%A8-8a5a44?style=flat-square)
+[![测试](https://img.shields.io/badge/%E6%B5%8B%E8%AF%95-285%20%E9%A1%B9%E9%80%9A%E8%BF%87-brightgreen?style=flat-square)](#测试)
+[![线上演示](https://img.shields.io/badge/%E7%BA%BF%E4%B8%8A%E6%BC%94%E7%A4%BA-%E5%8F%AA%E8%AF%BB%E5%BF%AB%E7%85%A7-0f766e?style=flat-square)](https://saig-22-streetprint.netlify.app)
+![Python](https://img.shields.io/badge/Python-%E2%89%A5%203.9-3776AB?style=flat-square&logo=python&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2018-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+![仓库](https://img.shields.io/badge/%E4%BB%93%E5%BA%93-%E4%B8%8D%E5%90%AB%E5%AF%86%E9%92%A5-lightgrey?style=flat-square)
 
-[![真实接入 SAIG](https://img.shields.io/badge/SAIG-%E7%9C%9F%E5%AE%9E%E6%8E%A5%E5%85%A5-2ea44f)](#真实接入-api-声明)
-![模型](https://img.shields.io/badge/qwen--image--2.0%20%C2%B7%20qwen4--max-blue)
-![火山方舟](https://img.shields.io/badge/%E7%81%AB%E5%B1%B1%E6%96%B9%E8%88%9F-Seedream%204.0-orange)
-![测试](https://img.shields.io/badge/%E8%87%AA%E5%8A%A8%E5%8C%96%E5%9B%9E%E5%BD%92-285%20%E9%80%9A%E8%BF%87-brightgreen)
-![仓库不含密钥](https://img.shields.io/badge/%E4%BB%93%E5%BA%93-%E4%B8%8D%E5%90%AB%E5%AF%86%E9%92%A5-lightgrey)
-
-[在线演示](https://saig-22-streetprint.netlify.app) · [演示视频](https://bcn0wztihsfk.feishu.cn/file/HAKLbDJXvoT5RNxDxh0cOZSSnwb) · [评委页面](https://saig-22-streetprint.netlify.app/judge) · [快速开始](#快速开始)
+[在线演示](https://saig-22-streetprint.netlify.app) · [评委页面](https://saig-22-streetprint.netlify.app/judge) · [演示视频](https://bcn0wztihsfk.feishu.cn/file/HAKLbDJXvoT5RNxDxh0cOZSSnwb) · [界面预览](#界面预览) · [快速开始](#快速开始) · [真实接入声明](#真实接入-api-声明)
 
 </div>
 
-<p align="center"><img src="evidence/saig/business-01-ai-designs.png" width="860" alt="街印：SAIG 实时生成的三套图案方案"></p>
+> [!IMPORTANT]
+> **评委 3 分钟路线**
+> 1. 打开[线上演示](https://saig-22-streetprint.netlify.app)（只读快照，不调用模型）。「咸安坊」三套方案都标「AI 生成」；点方案名右边的「⋯」→「版本与生成记录」，能看到模型 `qwen-image-2.0`、seed、上游请求 ID 和提示词。
+> 2. 打开线上[打样导出页](https://saig-22-streetprint.netlify.app/?project=prj_9464211543554ffc&tab=export)：显示「可生产 0/9」。三套都涉及真实建筑，还没有人工原貌复核，所以不能正式出稿（本地运行时正式导出返回 409，只能导出校样包）。
+> 3. 想看实时出图：按[快速开始](#快速开始)在本机运行，`.env` 填好 SAIG 地址和密钥，打开 `http://127.0.0.1:5122/judge` 点「开始 5 分钟演示」，或在创作页换一个主题点「生成三套图案」。
+
+> [!NOTE]
+> - 线上站是 2026-12-19 部署的静态只读快照（提交 `60c6178`）：不连后端、不调用模型，生成、导出等写操作一律拒绝。之后的改动（火山方舟选项、评委 AI 默认开启、公开评委模式）还没有重新部署。
+> - 本地运行时实时调用模型。SAIG 出图失败（限流、超时、连不上等）时，配了火山方舟密钥就改用火山方舟画一次，并在版本记录写明原因；两家都失败任务就失败，不悄悄换成程序生成。评委 8 题实测里 AI 失败时降级为程序生成重跑一次，并标「AI 失败，已降级为程序生成（非 AI）」。
+> - 题图和截图里「咸安坊」的三套图案由 SAIG `qwen-image-2.0` 生成，建筑原貌还没有经过人工复核；样本库和部分截图里的图案是本机程序绘制，标「程序生成 · 非 AI」。
 
 ## 一眼看懂
 
@@ -36,6 +52,16 @@ SAIG 黑客松 · 赛题 #22
 | 代码仓库 | https://github.com/zhengsuanfa/saig-22-streetprint/tree/feat/saig-22 |
 | 演示视频 | 见下方「赛题对应」 |
 | 评委页面 | 线上 https://saig-22-streetprint.netlify.app/judge （只读）；本地 `http://127.0.0.1:5122/judge`；评委手册 [JUDGE.md](JUDGE.md) |
+
+## 界面预览
+
+第一张是主界面：左边写这道题做什么、AI 用在哪，右边是「咸安坊」三套 SAIG 方案，以及其中一套的版本与生成记录（模型、seed、上游请求 ID、耗时）。后两张把一套图案从套用到打样包的四步、3D 样机和手机页面拼在一起。截图都来自本仓库 `evidence/`，标「AI 生成」的图案是当时 SAIG 实时生成的。
+
+<p align="center"><img src="docs/readme/preview-22.jpg" width="880" alt="#22 主界面：三套 SAIG 方案和版本与生成记录"></p>
+<p align="center"><img src="docs/readme/preview-22-flow.jpg" width="880" alt="从图案到打样包：套到三类商品、来源登记、原貌未复核被拦下、校验包"></p>
+<p align="center"><img src="docs/readme/preview-22-mobile.jpg" width="880" alt="3D 样机预览和线上静态版的手机页面"></p>
+
+配图由 [docs/readme/make_art.py](docs/readme/make_art.py) 生成。
 
 ## 真实接入 API 声明
 
@@ -78,7 +104,7 @@ SAIG 黑客松 · 赛题 #22
 
 ## 快速开始
 
-### 环境要求
+### ⅰ. 环境要求
 
 - macOS 或 Linux。
 - `python3` ≥ 3.9。
@@ -87,21 +113,12 @@ SAIG 黑客松 · 赛题 #22
 - 能联网：`scripts/sp init` 要从 PyPI、npm 安装依赖，并下载字体。
 - SAIG 网关地址和密钥可选。不配置时，程序生成和全部默认测试照常可用。
 
-### 安装与启动
+### ⅱ. 安装与启动
 
 ```bash
 git clone https://github.com/zhengsuanfa/saig-22-streetprint && cd saig-22-streetprint && git checkout feat/saig-22
-```
-
-```bash
 scripts/sp init     # 建 .venv 装锁定依赖、下载并校验字体、npm ci、迁移开发库并载入样本、从 .env.example 生成 .env
-```
-
-```bash
 scripts/sp start    # 开发环境：API 8122 + worker + 前端 5122（日志在 var/dev/logs）
-```
-
-```bash
 scripts/sp status   # 查看 dev / test 两套环境的 /ready
 ```
 
@@ -112,9 +129,12 @@ scripts/sp status   # 查看 dev / test 两套环境的 /ready
 
 数据都在 `var/<环境>/`：SQLite `streetprint.db`、`files/`、`tmp/`、`run/`、`logs/`。开发与测试分库、分目录、分端口：dev 用 5122/8122，test 用 6122/9122，测试辅助端口只用 7220–7229。重启后项目、版本、文件和签名下载链接都能读回。
 
-### 配置
+### ⅲ. 配置模型密钥
 
-`scripts/sp init` 会把 [.env.example](.env.example) 复制成 `.env`。`.env.example` 里只有变量名和无敏感意义的示例值。
+`scripts/sp init` 会把 [.env.example](.env.example) 复制成 `.env`。`.env.example` 里只有变量名和无敏感意义的示例值。要实时调用模型，至少填 `SAIG_BASE_URL` 和 `SAIG_API_KEY`；要火山方舟备用，再填 `VOLC_ARK_API_KEY`。后端启动时读取 `.env`，改完要重启（`scripts/sp stop`、`scripts/sp start`）。
+
+<details>
+<summary>全部 34 个环境变量</summary>
 
 | 变量 | 用途 |
 | --- | --- |
@@ -124,6 +144,7 @@ scripts/sp status   # 查看 dev / test 两套环境的 /ready
 | `STREETPRINT_ADMIN_TOKEN` | 管理令牌。留空 = 不启用管理入口 |
 | `STREETPRINT_CORS_ORIGINS` | 允许的前端源，逗号分隔 |
 | `SAIG_BASE_URL` / `SAIG_API_KEY` | SAIG 网关地址与密钥。留空 = 界面与 `/ready` 显示「未配置」 |
+| `SAIG_KEYCHAIN_ACCOUNT` / `SAIG_KEYCHAIN_SERVICE` | 可选。`SAIG_API_KEY` 为空时，从 macOS 钥匙串读密钥用的账户名和服务名；两个都填才会读，留空 = 不读钥匙串 |
 | `SAIG_MODEL` / `SAIG_VISION_MODEL` / `SAIG_IMAGE_MODEL` / `SAIG_IMAGE_SIZE` | 文本 / 视觉 / 图像模型与图像尺寸。默认 `qwen4-max` / 同文本 / `qwen-image-2.0` / `2048x2048`。改值后重启即切换 |
 | `SAIG_TIMEOUT_S` / `SAIG_IMAGE_TIMEOUT_S` | 文本 / 图像超时（秒） |
 | `SAIG_MAX_CONCURRENCY` / `SAIG_RATE_PER_MIN` / `SAIG_MAX_RETRIES` | 并发上限、每分钟调用上限、文本重试上限 |
@@ -131,15 +152,20 @@ scripts/sp status   # 查看 dev / test 两套环境的 /ready
 | `VOLC_ARK_API_KEY` / `VOLC_ARK_BASE_URL` / `VOLC_ARK_IMAGE_MODEL` | 火山方舟图像备用：SAIG 出图失败（限流、无额度、凭据或上游故障、超时、连不上）时自动改用。key 留空 = 不启用；地址默认北京区 `ark.cn-beijing.volces.com/api/v3`，模型默认 `doubao-seedream-4-0-20260415`（须是账号已开通的模型） |
 | `STREETPRINT_ALLOW_JUDGE_AI` | 评委演示会话是否实时调用收费 AI（SAIG / 火山方舟图像生成与「AI 拆解元素建议」），默认 1；设 0 则评委会话只用程序生成并在版本里写明原因；改后需重启后端 |
 | `DOUBAO_TTS_API_KEY` / `DOUBAO_TTS_MODEL` / `DOUBAO_TTS_VOICE` / `DOUBAO_TTS_SPEED` | 只在本机录制评委演示视频时用于旁白，由 `scripts/video/tts.py` 读取，产品和后端不读。为空时改用 macOS 本机语音 |
+| `STREETPRINT_PUBLIC_JUDGE` | 公开评委模式开关，`scripts/sp start-public` 自动设为 1 |
+| `STREETPRINT_CLIENT_IP_HEADER` | 隧道或反向代理写入的访客 IP 头，例如 `CF-Connecting-IP`；留空则所有访客算同一个 IP |
+| `STREETPRINT_PUBLIC_RPM_PER_IP` / `STREETPRINT_PUBLIC_COSTLY_PER_IP_HOUR` / `STREETPRINT_PUBLIC_COSTLY_PER_HOUR` / `STREETPRINT_PUBLIC_DEMOS_PER_IP_HOUR` | 公开评委模式的限流，默认值见「ⅴ. 公开评委模式」 |
+
+</details>
 
 前端构建变量：`VITE_API_BASE`（API 地址，默认同源）、`VITE_STATIC_DEMO`（=1 时构建线上静态演示版）。前端不需要、也不持有任何 SAIG 变量。
 
 密钥规则：
 - 密钥只放本地 `.env`。`.gitignore` 忽略 `.env*`，只放行 `.env.example`，所以 `.env` 不进 Git。
 - 后端只在服务端读取密钥，不写进前端、日志、截图、报告或提交。
-- `SAIG_API_KEY` 在进程环境和 `.env` 里都为空时，`scripts/sp start` 会静默尝试 macOS 钥匙串，失败即视为「未配置」，从不打印密钥。
+- `SAIG_API_KEY` 在进程环境和 `.env` 里都为空、且 `SAIG_KEYCHAIN_ACCOUNT` 和 `SAIG_KEYCHAIN_SERVICE` 都填了时，`scripts/sp start` 会静默尝试 macOS 钥匙串，失败即视为「未配置」，从不打印密钥。仓库里不写任何账户名。
 
-### 停止与重置
+### ⅳ. 停止与重置
 
 ```bash
 scripts/sp stop        # 停止开发环境
@@ -149,7 +175,7 @@ scripts/sp clean-test  # 停止测试栈并删除 var/test、var/test-pytest
 
 测试栈也可以单独启停：`scripts/sp start-test`、`scripts/sp stop-test`。worker 意外退出后，任务租约到期（默认 45 s）由新 worker 接手。
 
-### 公开评委模式（给外部评委用的后端）
+### ⅴ. 公开评委模式（给外部评委用的后端）
 
 ```bash
 scripts/sp start-public   # 构建前端，起后端 + worker + 前端预览：http://127.0.0.1:7224/judge（API 7225）
@@ -181,21 +207,21 @@ scripts/sp test-real   # 真实 SAIG 联调：后端 6 项 + 浏览器「只回�
 
 默认的 `scripts/sp test` 不触网，不调用付费接口：测试环境忽略 `.env`，只用本机假网关或注入的假传输。原始日志写到 `evidence/test-runs/<时间戳>/`，该目录不入库。
 
-最近一次全量结果（2026-12-19 13:57，依赖安全升级之后，见 [evidence/test-report.md](evidence/test-report.md)）：
+分层结果取自 [evidence/test-report.md](evidence/test-report.md) 记录的 2026-12-19 17:37 全量运行（加入火山方舟备用之后）：
 
 | 层 | 用例 | 通过 | 失败 |
 | --- | --- | --- | --- |
 | 静态交接检查（`python3 tests/verify.py`） | 1 | 1 | 0 |
-| 单元（含 SAIG 客户端 17 项） | 144 | 144 | 0 |
-| API 契约与接口 | 69 | 69 | 0 |
+| 单元（含 SAIG 客户端 17 项） | 148 | 148 | 0 |
+| API 契约与接口 | 77 | 77 | 0 |
 | 进程级集成（真实 uvicorn + worker，SIGKILL / 重启 / 并发） | 9 | 9 | 0 |
 | 独立验收（pypdf / pypdfium2 解析，评委 8 题等） | 15 | 15 | 0 |
 | 盲测（5 个开发中未用过的主题） | 6 | 6 | 0 |
-| 浏览器端到端（Playwright，含 3D 动效 E2E-M1–M4） | 16 | 16 | 0 |
+| 浏览器端到端（Playwright，含 3D 动效 E2E-M1–M4、换主题旧元素 E2E-09、提示词编辑 E2E-10） | 18 | 18 | 0 |
 | 真实 SAIG（单独命令，默认不调用） | 7 | 7 | 0 |
 | 人工验收（原貌对照、实物打样、商业吸引力） | 3 | — | 待人工 |
 
-- 默认命令共 285 个自动用例（静态 1 + pytest 266 + E2E 18），2026-12-19 18:17 实跑：通过 285、失败 0、跳过 0（记录 `evidence/test-runs/20261219-181727`）。Playwright `retries: 0`，没有靠重试才通过的用例。
+- 之后 2026-12-19 18:17 又跑了一次全量：默认命令共 285 个自动用例（静态 1 + pytest 266 + E2E 18），通过 285、失败 0、跳过 0（记录 `evidence/test-runs/20261219-181727`，不入库；这次只记了总数，分层见上表）。Playwright `retries: 0`，没有靠重试才通过的用例。
 - 真实 SAIG 7 项 = 后端 6 项（约 7 次请求，用独立的 `var/test-real` 数据目录）+ 浏览器 REAL-01（经本后端发「只回复 SAIG OK」，1 次极小调用，需先 `scripts/sp start`）。证据写到 `evidence/saig/`。完整业务链路 REAL-02（三套 AI 方案 → 校验包）要显式运行：`cd frontend && SAIG_REAL_BUSINESS=1 npx playwright test -c playwright.real.config.ts business.spec.ts`。结果和调用次数见 [docs/saig.md](docs/saig.md#7-真实-api-测试结果2026-12-19)。
 - 打样包可以单独核验：`.venv/bin/python scripts/verify_package.py <zip>`（pypdf / pypdfium2）。
 - 线上静态版的检查命令见「线上演示版」。
@@ -396,6 +422,26 @@ STATIC_BASE=<地址> npx playwright test -c playwright.static.config.ts         
 - 火山方舟按张计费，账户需要有余额。欠费时出图返回 403，界面提示账户欠费、需到火山方舟控制台充值；本服务不会代为充值。
 - 只给图像模型一个主题名、不填元素时，模型可能不认识这个名字，画成泛泛的街景。界面会提示先用「AI 拆解元素建议」或手写几个元素。
 - 线上演示版只读，不含后端，不调用模型，而且仍是 `60c6178` 的旧快照，见「线上演示版」。公开评委模式（`scripts/sp start-public`）只在本机可用，还没有对外开放。
+
+### 有意不做
+
+以下几项评估后决定不做，不是遗漏：
+
+- **代人通过建筑原貌复核**：视觉自检只作辅助提示；原貌复核必须由人对照可靠依据完成，系统不会代为通过。
+- **AI 失败时悄悄换成程序生成**：创作页两家出图服务都失败时任务失败并写明原因；评委实测降级时结果里写明「非 AI」。
+- **在线上回放生成或导出结果**：线上静态版拒绝一切写操作，输入任何主题都不会返回预置图案。
+- **放大 AI 原图凑分辨率**：AI 像素只 1:1 或缩小，预检算出的有效 ppi 是真实的。
+- **假装做了 CMYK / PDF/X 转换**：没有真实转换前，界面禁用相关选项，输出 sRGB，交印厂按其 ICC 转换。
+
+## 鸣谢
+
+- [马善政毛笔楷书 Ma Shan Zheng](https://github.com/googlefonts/mashanzheng)：本页题图和预览卡的标题用字，SIL Open Font License 1.1。
+- [思源黑体 Noto Sans SC](https://github.com/notofonts/noto-cjk)：本页题图和预览卡的正文用字，SIL Open Font License 1.1。
+- [站酷小薇 ZCOOL XiaoWei](https://github.com/google/fonts/tree/main/ofl/zcoolxiaowei)：生产 PDF 和程序生成图案里的文字，SIL Open Font License 1.1。
+- [three.js](https://github.com/mrdoob/three.js)：三品类 3D 样机预览，MIT。
+- FastAPI、SQLAlchemy、Alembic、Pillow、ReportLab、pypdf、pypdfium2、React、Vite、pdf-lib、JSZip、Playwright 等开源项目，版本与许可见「依赖与许可」。
+- SAIG 黑客松提供的大模型接口（qwen-image-2.0、qwen4-max）；火山方舟图像接口（Seedream 4.0）作为出图备用。
+- 赛题发单方江岸区墨以文化和验收导师席 T04 提供的题面与交接包（[BRIEF.md](BRIEF.md)、`docs/design/`、`docs/fixtures/`）。
 
 ## 附录
 
