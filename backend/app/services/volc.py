@@ -102,6 +102,11 @@ def image(prompt: str, *, ctx: saig.CallCtx, size: Optional[str] = None) -> saig
             e = (data or {}).get("error") if isinstance(data, dict) else None
             detail = scrub((e.get("message") if isinstance(e, dict) else e) or "")[:160]
             word = {"auth": "拒绝凭据", "forbidden": "无权使用该模型或额度不足", "rate_limited": "限流", "upstream": "上游故障"}.get(kind, "拒绝请求")
+            code = str(e.get("code") or "") if isinstance(e, dict) else ""
+            if code == "AccountOverdueError":  # Ark's own code: the account balance is negative
+                word, detail = "账户欠费", "请到火山方舟控制台充值后再试（本服务不会代为充值）"
+            elif code in ("ModelNotOpen", "InvalidEndpointOrModel.NotFound") or (r.status_code == 404 and "not activated" in detail):
+                word, detail = "模型未开通", f"{settings.volc_image_model} 需在火山方舟控制台开通，或在 VOLC_ARK_IMAGE_MODEL 换成已开通的模型"
             err = _fail(kind, f"{LABEL}{word}（HTTP {r.status_code}）" + (f"：{detail}" if detail else ""), http_status=r.status_code, upstream_id=upstream,
                         retry_after=float(r.headers["retry-after"]) if (r.headers.get("retry-after") or "").replace(".", "", 1).isdigit() else None)
     raw: Optional[bytes] = None

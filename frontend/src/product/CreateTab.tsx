@@ -261,6 +261,9 @@ export default function CreateTab() {
             </div>
           )}
           {errors.motifs && <div className="err" role="alert">{errors.motifs}</div>}
+          {aiProvider && form.motifs.length === 0 && themeNow.length >= 2 && (
+            <div className="hint" style={{ marginTop: 6 }} data-testid="no-motifs-hint">没有提取元素时，图像模型只看到主题名「{themeNow}」；模型不熟悉这个名字时会画成泛泛的街景。建议先点「AI 拆解元素建议」，或自己写几个能说明主体的元素（例如它是什么、什么样子、在哪里）。</div>
+          )}
           {saigOk && aiAllowed && (
             <div style={{ marginTop: 8 }}>
               <button type="button" className="btn small ghost" onClick={askBrief} disabled={briefBusy} title="SAIG 文本模型按 JSON Schema 输出元素建议（约 1 次文本调用）">

@@ -27,9 +27,14 @@ log = logging.getLogger("streetprint.providers")
 # Each style fixes only composition and visual language. The subject must come from the theme and the user's
 # elements, never from a sample theme (a fixed 「拱窗、清水红砖与梧桐叶」 here once made every theme look like 巴公房子).
 STYLE_PROMPTS = {
-    "A": "朱砂木刻版画：街角透视视角，一座主体建筑位于画面中部，朱红色太阳在建筑后方，暖米色宣纸底，黑色刻刀线条加朱红平涂色块；主体居中，四周留出约 12% 纸色空白边",
-    "B": "蓝晒（cyanotype）建筑立面正投影线稿：正立面、无透视，普鲁士蓝底白色细线，含一处细部放大圆圈；主体居中，四周留出约 12% 蓝底空白",
-    "C": "窗格四方连续图案单元：平面纹样、无透视，以该主题建筑的窗格、门洞与立面构件为母题，与所列元素交替排列成规整网格，米色底，砖红、朱红、墨绿三色；纹样铺满画面直到四边",
+    # Each style fixes only the visual language and layout. The SUBJECT is whatever the theme is (a building, a ship, a
+    # street, an object): the templates must not decide it, or every theme comes out as the same corner building.
+    "A": "朱砂木刻版画：画面主体就是该主题本身最有代表性的形象（是建筑就画建筑，是船就画船，是街巷就画街景，按主题而定），"
+         "三分之二透视，背后一轮朱红圆日，暖米色宣纸底，黑色刻刀线条加朱红平涂色块；主体居中，四周留出约 12% 纸色空白边",
+    "B": "蓝晒（cyanotype）工程线稿：该主题主体的正投影线稿（建筑画正立面，船画侧舷，器物画正视），无透视，"
+         "普鲁士蓝底白色细线，含一处细部放大圆圈；主体居中，四周留出约 12% 蓝底空白",
+    "C": "四方连续图案单元：平面纹样、无透视，取该主题主体最典型的构件与细节为母题（建筑取门窗与立面构件，船取舷窗、栏杆与烟囱，"
+         "器物取纹饰），与所列元素交替排列成规整网格，米色底，砖红、朱红、墨绿三色；纹样铺满画面直到四边",
 }
 
 @dataclass
@@ -95,7 +100,9 @@ def prompt_tail(preserve: bool, constraints: str) -> str:
     """Clauses the server always appends, even to an edited prompt (red lines and print needs: no text / watermark)."""
     parts = []
     if preserve:
-        parts.append("必须尊重历史建筑原貌，不改变建筑结构、比例与门窗形制" + (f"；{constraints[:80]}" if constraints else ""))
+        # red line, without implying the subject must be a building: it binds whatever real object is drawn
+        parts.append("必须尊重历史建筑原貌与真实实物原貌（画面中出现真实建筑、船只等对象时，不改变其结构、比例与门窗形制）"
+                     + (f"；{constraints[:80]}" if constraints else ""))
     parts.append("画面无文字、无水印、无签名、无边框")
     return "；".join(parts)
 

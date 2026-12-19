@@ -164,3 +164,24 @@ def test_volc_is_an_added_option_saig_stays_default(app_client, designer, gw, mo
     app_client.post(f"/api/v1/jobs/{r.json()['job']['id']}/cancel", headers=designer)
     monkeypatch.setattr(settings, "volc_api_key", "")
     H.assert_error(app_client.post(f"/api/v1/projects/{proj['id']}/generations", json={"provider": "volc"}, headers=designer), 409, "PROVIDER_NOT_CONFIGURED")
+
+
+def test_overdue_account_reads_as_overdue(gw, monkeypatch):
+    """Ark's AccountOverdueError is shown as 账户欠费 with what to do, not as a generic 403."""
+    def overdue(method, url, body, timeout):
+        return httpx.Response(403, json={"error": {"code": "AccountOverdueError", "message": "The request failed because your account has an overdue balance."}},
+                              request=httpx.Request(method, url))
+
+    volc.set_transport(overdue)
+    with pytest.raises(saig.SaigError) as ei:
+        volc.image("p", ctx=saig.CallCtx(purpose="generate:A", request_id="rq-od"))
+    assert ei.value.kind == "forbidden" and "账户欠费" in ei.value.message and "充值" in ei.value.message
+
+
+def test_style_templates_do_not_decide_the_subject():
+    """Regression (知音号, a steamboat, came out as a corner building): templates fix only the visual language."""
+    for slot in "ABC":
+        p = providers.build_prompt(slot, "知音号", [], "", "", True, location="武汉 · 江岸区")
+        for w in ("街角透视", "一座主体建筑", "该主题建筑", "建筑立面正投影"):
+            assert w not in p, (slot, w)
+        assert "主题：知音号（武汉 江岸区）" in p and "必须尊重历史建筑原貌" in p
