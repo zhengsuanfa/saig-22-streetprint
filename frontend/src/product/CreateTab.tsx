@@ -1,0 +1,380 @@
+import { ArrowRight, Check, LayoutGrid, List, Lock, MoreHorizontal, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Unlock, Upload, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { api, ApiError, errText, waitJob } from '../api/client'
+import type { Design, Job, Source, Version } from '../api/types'
+import { Dialog } from '../ui/Dialog'
+import { toast } from '../ui/toast'
+import { provenance, useApp } from './ProductApp'
+import { UploadSourceDialog } from './SourcesTab'
+
+const STYLE_OPTIONS = ['暖调复古', '清新淡雅', '高对比', '低饱和']
+
+interface Form {
+  theme: string; location: string; motifs: string[]; requirements: string; stylePrefs: string[]
+  preserveArchitecture: boolean; architectureConstraints: string
+}
+const EMPTY: Form = { theme: '', location: '武汉 · 江岸区', motifs: [], requirements: '', stylePrefs: [], preserveArchitecture: true, architectureConstraints: '' }
+
+export default function CreateTab() {
+  const app = useApp()
+  const { project, revision, ready, genJob, setGenJob, reload, setProject, openProject, setSaveState, param, setParam, go } = app
+  const [form, setForm] = useState<Form>(EMPTY)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [motifDraft, setMotifDraft] = useState('')
+  const [provider, setProvider] = useState('procedural')
+  const [busy, setBusy] = useState(false)
+  const [view, setView] = useState<'grid' | 'list'>('grid')
+  const [refs, setRefs] = useState<Source[]>([])
+  const [refSel, setRefSel] = useState<string[]>([])
+  const [upload, setUpload] = useState(false)
+  const [jobErr, setJobErr] = useState<{ job: Job; text: string } | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const isNew = !project || param('new') === '1'
+  const slot = (param('slot') as 'A' | 'B' | 'C') || 'A'
+
+  // form <- project
+  useEffect(() => {
+    if (isNew) { setForm(EMPTY); return }
+    setForm({
+      theme: project!.theme, location: project!.location || '', motifs: project!.motifs, requirements: project!.requirements,
+      stylePrefs: project!.stylePrefs, preserveArchitecture: project!.preserveArchitecture, architectureConstraints: project!.architectureConstraints,
+    })
+    setErrors({})
+  }, [project?.id, project?.version, isNew]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!project || isNew) { setRefs([]); return }
+    api.sources(project.id, 'all').then((l) => setRefs(l.filter((s) => s.kind === 'own_photo' || s.kind === 'public_domain'))).catch(() => setRefs([]))
+  }, [project?.id, isNew, upload]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // resume an unfinished generation job after refresh / restart (jobs are recoverable server-side)
+  useEffect(() => {
+    if (!revision || genJob) return
+    const pending = revision.designs.find((d) => d.activeVersion?.status === 'pending' && d.activeVersion.jobId)
+    const jid = pending?.activeVersion?.jobId || ((revision.status === 'queued' || revision.status === 'running') ? revision.jobId : null)
+    if (jid) follow(jid)
+  }, [revision?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => abortRef.current?.abort(), [])
+
+  const dirty = useMemo(() => {
+    if (isNew || !project) return form.theme.trim() !== ''
+    return form.theme !== project.theme || form.location !== (project.location || '') || form.requirements !== project.requirements
+      || form.preserveArchitecture !== project.preserveArchitecture || form.architectureConstraints !== project.architectureConstraints
+      || JSON.stringify(form.motifs) !== JSON.stringify(project.motifs) || JSON.stringify(form.stylePrefs) !== JSON.stringify(project.stylePrefs)
+  }, [form, project, isNew])
+  useEffect(() => { setSaveState(dirty ? 'dirty' : 'saved') }, [dirty, setSaveState])
+
+  const validate = (): boolean => {
+    const e: Record<string, string> = {}
+    const t = form.theme.trim()
+    if (!t) e.theme = '主题不能为空'
+    else if (t.length < 2) e.theme = '主题至少 2 个字'
+    if (form.requirements.length > 100) e.requirements = '创作要求最多 100 字'
+    if (form.preserveArchitecture && form.architectureConstraints.length > 200) e.architectureConstraints = '最多 200 字'
+    setErrors(e)
+    return Object.keys(e).length === 0
+  }
+
+  async function follow(jobId: string) {
+    abortRef.current?.abort()
+    const ctrl = new AbortController()
+    abortRef.current = ctrl
+    setJobErr(null)
+    try {
+      const final = await waitJob(jobId, (j) => setGenJob(j), ctrl.signal)
+      await reload({ quiet: true })
+      if (final.status === 'succeeded') toast('三套图案已生成', 'ok')
+      else if (final.status === 'cancelled') toast('已取消生成；已完成的方案保留')
+      else setJobErr({ job: final, text: final.error?.message || '生成失败' })
+      setGenJob(final.status === 'failed' ? final : null)
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'CANCELLED') return
+      setJobErr({ job: { id: jobId } as Job, text: errText(e) })
+    }
+  }
+
+  const submit = async () => {
+    if (!validate()) return
+    setBusy(true)
+    try {
+      let p = project
+      const body = {
+        theme: form.theme.trim(), location: form.location.trim(), motifs: form.motifs, requirements: form.requirements,
+        stylePrefs: form.stylePrefs, preserveArchitecture: form.preserveArchitecture, architectureConstraints: form.preserveArchitecture ? form.architectureConstraints : '',
+      }
+      if (isNew || !p) {
+        p = await api.createProject(body)
+        openProject(p.id)
+      } else if (dirty) {
+        setSaveState('saving')
+        p = await api.patchProject(p.id, { ...body, version: p.version })
+      }
+      setProject(p!)
+      setSaveState('saved')
+      const out = await api.generate(p!.id, { provider, referenceSourceIds: refSel })
+      setGenJob(out.job)
+      await reload({ quiet: true })
+      follow(out.job.id)
+    } catch (e) {
+      setSaveState(dirty ? 'error' : 'saved')
+      if (e instanceof ApiError && e.code === 'VALIDATION_ERROR' && e.details && Array.isArray(e.details)) {
+        const fe: Record<string, string> = {}
+        ;(e.details as { field: string; message: string }[]).forEach((d) => { fe[d.field.split('.').pop() || d.field] = d.message })
+        setErrors(fe)
+      }
+      if (e instanceof ApiError && e.code === 'DUPLICATE_SUBMISSION') toast('已有生成任务在进行，请等待完成或取消后再试', 'bad')
+      else toast(errText(e), 'bad')
+    } finally { setBusy(false) }
+  }
+
+  const cancel = async () => {
+    if (!genJob) return
+    try { await api.cancelJob(genJob.id); toast('已请求取消，正在停止…') } catch (e) { toast(errText(e), 'bad') }
+  }
+  const retryJob = async () => {
+    if (!jobErr?.job?.id) return
+    try { const j = await api.retryJob(jobErr.job.id); setGenJob(j); follow(j.id) } catch (e) { toast(errText(e), 'bad') }
+  }
+
+  const resetForm = () => {
+    if (isNew || !project) setForm(EMPTY)
+    else setForm({ theme: project.theme, location: project.location, motifs: project.motifs, requirements: project.requirements, stylePrefs: project.stylePrefs, preserveArchitecture: project.preserveArchitecture, architectureConstraints: project.architectureConstraints })
+    setErrors({})
+  }
+  const addMotif = () => {
+    const m = motifDraft.trim()
+    if (!m) return
+    if (m.length > 12) { setErrors({ ...errors, motifs: '单个元素最多 12 字' }); return }
+    if (form.motifs.includes(m)) { setMotifDraft(''); return }
+    if (form.motifs.length >= 8) { setErrors({ ...errors, motifs: '最多 8 个元素' }); return }
+    setForm({ ...form, motifs: [...form.motifs, m] }); setMotifDraft(''); setErrors({ ...errors, motifs: '' })
+  }
+
+  const running = !!genJob && (genJob.status === 'queued' || genJob.status === 'running')
+  const saig = ready?.providers?.saig
+  const designs = isNew ? [] : revision?.designs || []
+  const sel = designs.find((d) => d.slot === slot) || designs[0]
+  const prov = provenance(isNew ? null : revision)
+
+  return (
+    <div className="work">
+      <section className="card panel" aria-labelledby="cond-h">
+        <div className="panel-h">
+          <SlidersHorizontal size={24} color="var(--accent)" />
+          <h2 id="cond-h">创作条件</h2>
+          <div className="tools"><button className="btn small ghost" onClick={resetForm} disabled={!dirty}><RotateCcw size={16} />重置</button></div>
+        </div>
+        <form onSubmit={(e) => { e.preventDefault(); submit() }} noValidate>
+          <label className="f" htmlFor="theme">主题</label>
+          <input id="theme" className="input" value={form.theme} maxLength={60} placeholder="如：巴公房子、黎黄陂路、坤厚里" aria-invalid={!!errors.theme} aria-describedby="theme-err"
+            onChange={(e) => setForm({ ...form, theme: e.target.value })} />
+          {errors.theme && <div className="err" id="theme-err" role="alert">{errors.theme}</div>}
+
+          <label className="f" htmlFor="motif-in">提取元素</label>
+          <div className="tags">
+            {form.motifs.map((m) => (
+              <span className="tag" key={m}>{m}<button type="button" aria-label={`删除元素 ${m}`} onClick={() => setForm({ ...form, motifs: form.motifs.filter((x) => x !== m) })}><X size={16} /></button></span>
+            ))}
+            <span className="addtag">
+              <input id="motif-in" className="input" style={{ width: 120, minHeight: 40 }} value={motifDraft} placeholder="红砖" onChange={(e) => setMotifDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addMotif() } }} />
+              <button type="button" className="round" aria-label="添加元素" onClick={addMotif}><Plus size={18} /></button>
+            </span>
+          </div>
+          {errors.motifs && <div className="err">{errors.motifs}</div>}
+
+          <label className="f" htmlFor="req">创作要求</label>
+          <textarea id="req" className="input" style={{ minHeight: 92 }} value={form.requirements} maxLength={100} aria-invalid={!!errors.requirements} placeholder="保留街角轮廓与铁艺阳台，突出砖墙的肌理。"
+            onChange={(e) => setForm({ ...form, requirements: e.target.value })} />
+          <div className="counter">{form.requirements.length} / 100</div>
+
+          <label className="f">风格偏好 <span className="hint">（作为确定性的色调处理叠加在三种构图上）</span></label>
+          <div className="tags" role="group" aria-label="风格偏好">
+            {STYLE_OPTIONS.map((s) => (
+              <button type="button" key={s} className={`chip ${form.stylePrefs.includes(s) ? '' : 'gray'}`} style={{ border: 0, cursor: 'pointer', minHeight: 36 }} aria-pressed={form.stylePrefs.includes(s)}
+                onClick={() => setForm({ ...form, stylePrefs: form.stylePrefs.includes(s) ? form.stylePrefs.filter((x) => x !== s) : [...form.stylePrefs, s] })}>{s}</button>
+            ))}
+          </div>
+
+          <div style={{ marginTop: 20 }}>
+            <label className="switch">
+              <input type="checkbox" checked={form.preserveArchitecture} onChange={(e) => setForm({ ...form, preserveArchitecture: e.target.checked })} />
+              <span className="track" aria-hidden="true" />保留建筑原貌
+            </label>
+          </div>
+          {form.preserveArchitecture && (
+            <>
+              <label className="f" htmlFor="arch">原貌约束 <span className="hint">（出稿前须人工对照可靠依据审核）</span></label>
+              <input id="arch" className="input" value={form.architectureConstraints} maxLength={200} placeholder="如：不改变立面窗洞数量与转角塔楼比例"
+                onChange={(e) => setForm({ ...form, architectureConstraints: e.target.value })} />
+            </>
+          )}
+
+          <label className="f">自有参考图 <span className="hint">（仅自拍或公有领域，登记来源后才能使用）</span></label>
+          {isNew ? <div className="hint">创建项目后可上传参考图。</div> : (
+            <div className="tags">
+              {refs.map((r) => (
+                <button type="button" key={r.id} className={`chip ${refSel.includes(r.id) ? '' : 'gray'}`} style={{ border: 0, cursor: 'pointer', minHeight: 36 }} aria-pressed={refSel.includes(r.id)}
+                  onClick={() => setRefSel(refSel.includes(r.id) ? refSel.filter((x) => x !== r.id) : [...refSel, r.id])} title={r.complete ? '来源完整' : `缺少：${r.missing.join('、')}`}>
+                  {r.code} {r.title.slice(0, 8)}{!r.complete && ' ⚠'}
+                </button>
+              ))}
+              <button type="button" className="btn small ghost" onClick={() => setUpload(true)}><Upload size={16} />上传参考图</button>
+            </div>
+          )}
+
+          <label className="f" htmlFor="provider">生成方式</label>
+          <select id="provider" className="input select" value={provider} onChange={(e) => setProvider(e.target.value)}>
+            <option value="procedural">本地程序化生成（非 AI · 免费 · 可复现）</option>
+            <option value="saig" disabled={saig?.state !== 'configured'}>SAIG 图像网关（AI）{saig?.state !== 'configured' ? ' — 未配置' : ''}</option>
+          </select>
+          {saig?.state !== 'configured' && <div className="hint" style={{ marginTop: 6 }}>AI 网关未配置（需 {(saig?.env || ['SAIG_BASE_URL', 'SAIG_API_KEY']).join('、')}），不会伪装成 AI 结果。</div>}
+
+          <button className="btn outline block" style={{ marginTop: 22, minHeight: 56, fontSize: 20 }} disabled={busy || running} type="submit">
+            {busy || running ? <span className="spinner" style={{ width: 20, height: 20, margin: 0, borderWidth: 2 }} /> : <RefreshCw size={22} />}
+            {isNew ? '生成三套图案' : '重新生成'}
+          </button>
+          {!isNew && revision && <div className="hint" style={{ marginTop: 8 }}>已锁定的方案会保留；其余方案生成新版本，旧版本可在「历史版本」切回。</div>}
+        </form>
+      </section>
+
+      <section className="card main" aria-labelledby="designs-h">
+        <div className="panel-h">
+          <h2 id="designs-h">图案方案</h2>
+          <span className={`chip ${prov.cls}`}>{prov.text}</span>
+          {revision && !isNew && <span className="hint">第 {revision.number} 轮</span>}
+          <div className="tools">
+            <div className="seg" role="group" aria-label="视图">
+              <button aria-pressed={view === 'grid'} onClick={() => setView('grid')} aria-label="网格视图"><LayoutGrid size={18} /></button>
+              <button aria-pressed={view === 'list'} onClick={() => setView('list')} aria-label="列表视图"><List size={18} /></button>
+            </div>
+          </div>
+        </div>
+
+        {running && genJob && (
+          <div className="banner info" role="status">
+            <span className="spinner" style={{ width: 20, height: 20, margin: 0, borderWidth: 2 }} />
+            <span className="grow">正在生成（{genJob.status === 'queued' ? '排队中' : '进行中'} · 第 {genJob.attempts}/{genJob.maxAttempts} 次尝试）…
+              {genJob.log?.some((l) => l.event === 'retry_scheduled') && ' 上游超时，按退避策略自动重试中。'}
+              <div className="progress" style={{ width: 240 }}><i style={{ width: `${Math.round((genJob.progress || 0) * 100)}%` }} /></div>
+            </span>
+            <button className="btn small ghost" onClick={cancel} disabled={genJob.cancelRequested}>{genJob.cancelRequested ? '正在取消…' : '取消'}</button>
+          </div>
+        )}
+        {jobErr && (
+          <div className="banner bad" role="alert">
+            <span className="grow">生成失败：{jobErr.text}{jobErr.job?.attempts ? `（已尝试 ${jobErr.job.attempts} 次）` : ''}。已完成的方案不受影响。</span>
+            {jobErr.job?.id && <button className="btn small ghost" onClick={retryJob}>重试</button>}
+            <button className="btn small ghost" onClick={() => setJobErr(null)}>关闭</button>
+          </div>
+        )}
+        {revision?.isSample && !isNew && (
+          <div className="banner warn"><span className="grow">当前展示的是<b>预生成样本</b>（非本次生成）。点「重新生成」或单套「重新生成」后才是本次新结果。</span></div>
+        )}
+
+        {designs.length === 0 ? (
+          <div className="empty" style={{ flex: 1 }}>
+            <div className="serif" style={{ fontSize: 24, color: 'var(--ink-2)' }}>还没有图案</div>
+            <div>填写左侧主题与元素后点「生成三套图案」：朱砂木刻 / 蓝晒立面 / 窗格图案三种构图同时生成。</div>
+          </div>
+        ) : (
+          <div className={`designs ${view === 'list' ? 'list' : ''}`}>
+            {designs.map((d) => <DesignCard key={d.id} d={d} selected={sel?.id === d.id} list={view === 'list'} onSelect={() => setParam('slot', d.slot)} onFollow={follow} />)}
+          </div>
+        )}
+
+        <div className="foot" style={{ marginTop: 22 }}>
+          <span className="label">{sel ? `已选 ${sel.slot} · ${sel.name}` : '未选择方案'}</span>
+          <div className="actions">
+            <button className="btn primary" disabled={!sel?.activeVersion || sel.activeVersion.status !== 'ready'} onClick={() => go('apply', { slot: sel!.slot })}>套用到商品<ArrowRight size={20} /></button>
+          </div>
+        </div>
+      </section>
+      {project && !isNew && <UploadSourceDialog open={upload} onClose={() => setUpload(false)} projectId={project.id} purpose="reference" onDone={(s) => { setRefSel([...refSel, s.id]) }} />}
+    </div>
+  )
+}
+
+function DesignCard({ d, selected, list, onSelect, onFollow }: { d: Design; selected: boolean; list: boolean; onSelect: () => void; onFollow: (jobId: string) => void }) {
+  const { reload, genJob } = useApp()
+  const [menu, setMenu] = useState(false)
+  const [info, setInfo] = useState(false)
+  const [versions, setVersions] = useState<Version[] | null>(null)
+  const v = d.activeVersion
+  const pending = v?.status === 'pending'
+  const failed = v?.status === 'failed' || v?.status === 'cancelled'
+  const busyAll = !!genJob && (genJob.status === 'queued' || genJob.status === 'running')
+
+  const regen = async () => {
+    setMenu(false)
+    try { const out = await api.regenerate(d.id, { provider: 'procedural' }); await reload({ quiet: true }); onFollow(out.job.id) } catch (e) { toast(errText(e), 'bad') }
+  }
+  const toggleLock = async () => {
+    setMenu(false)
+    try { await api.patchDesign(d.id, { locked: !d.locked }); await reload({ quiet: true }); toast(d.locked ? `已解锁 ${d.slot}` : `已锁定 ${d.slot}：重新生成时保留`) } catch (e) { toast(errText(e), 'bad') }
+  }
+  const openVersions = async () => {
+    setMenu(false); setInfo(true); setVersions(null)
+    try { setVersions(await api.versions(d.id)) } catch (e) { toast(errText(e), 'bad'); setVersions([]) }
+  }
+  const switchTo = async (vid: string) => {
+    try { await api.patchDesign(d.id, { activeVersionId: vid }); await reload({ quiet: true }); toast('已切换版本；九件套用会随之更新'); setInfo(false) } catch (e) { toast(errText(e), 'bad') }
+  }
+
+  return (
+    <div className={`dcard ${selected ? 'sel' : ''}`} style={list ? { display: 'grid', gridTemplateColumns: '180px 1fr', gap: 18, alignItems: 'start' } : undefined}>
+      <button className="art" onClick={onSelect} aria-pressed={selected} aria-label={`选择方案 ${d.slot} ${d.name}`} style={list ? { aspectRatio: '1' } : undefined}>
+        {v?.thumb && <img src={v.thumb.url} alt={`${d.slot} ${d.name}：${v.promptSummary}`} />}
+        {pending && <div className="overlay"><div><div className="spinner" />{busyAll ? '生成中…' : '等待生成'}</div></div>}
+        {failed && <div className="overlay" style={{ color: 'var(--bad)' }}><div>{v?.status === 'cancelled' ? '已取消' : '生成失败'}<br /><span className="hint">{v?.error?.message}</span></div></div>}
+        {selected && <span className="check" aria-hidden="true"><Check size={18} /></span>}
+        {d.locked && <span className="lock chip" style={{ background: '#fff' }}><Lock size={14} />已锁定</span>}
+        {v?.isSample && <span className="chip gray" style={{ position: 'absolute', left: 10, bottom: 10, fontSize: 12 }}>样本 · 非本次生成</span>}
+        {v?.aiGenerated && <span className="chip" style={{ position: 'absolute', right: 10, bottom: 10, fontSize: 12 }}>AI 生成</span>}
+      </button>
+      <div>
+        <div className="meta" style={{ position: 'relative' }}>
+          <b><em>{d.slot}</em>{d.name}</b>
+          <span className="hint">v{v?.number ?? '–'}</span>
+          <button className="iconbtn" style={{ marginLeft: 'auto' }} aria-label={`${d.slot} 更多操作`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><MoreHorizontal size={22} /></button>
+          {menu && (
+            <div className="menu" role="menu" onMouseLeave={() => setMenu(false)}>
+              <button role="menuitem" onClick={regen} disabled={d.locked || pending}><RefreshCw size={16} />重新生成此方案</button>
+              <button role="menuitem" onClick={toggleLock}>{d.locked ? <><Unlock size={16} />解锁</> : <><Lock size={16} />锁定</>}</button>
+              <button role="menuitem" onClick={openVersions}><List size={16} />版本与生成记录（{d.versionCount}）</button>
+            </div>
+          )}
+        </div>
+        <div className="dots" aria-label="主色">{(v?.palette || []).slice(0, 4).map((c) => <i key={c} style={{ background: c }} title={c} />)}</div>
+        {failed && <button className="btn small outline" style={{ marginTop: 10 }} onClick={regen}><RefreshCw size={16} />单套重试</button>}
+        {list && v && <div className="hint" style={{ marginTop: 10 }}>{v.promptSummary}<br />seed {v.seed ?? '—'} · {v.modelVersion} · {v.generatedAt ? new Date(v.generatedAt).toLocaleString() : ''}</div>}
+      </div>
+      <Dialog open={info} title={`${d.slot} · ${d.name} — 版本与生成记录`} onClose={() => setInfo(false)} wide>
+        {!versions && <div className="empty"><div className="spinner" />加载中</div>}
+        {versions && versions.map((x) => (
+          <div key={x.id} className="row" style={{ alignItems: 'flex-start', gap: 16, padding: '12px 0', borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
+            {x.thumb ? <img src={x.thumb.url} alt={`版本 ${x.number}`} width={96} height={96} style={{ borderRadius: 8, objectFit: 'cover' }} /> : <div style={{ width: 96, height: 96, background: 'var(--sand-2)', borderRadius: 8 }} />}
+            <div style={{ flex: 1, minWidth: 240 }}>
+              <b>v{x.number}</b> <span className={`chip ${x.status === 'ready' ? 'ok' : x.status === 'pending' ? 'gray' : 'bad'}`}>{x.status}</span>
+              {x.isSample && <span className="chip gray" style={{ marginLeft: 6 }}>样本 · 预生成</span>}
+              {x.aiGenerated ? <span className="chip" style={{ marginLeft: 6 }}>AI 生成</span> : <span className="chip blue" style={{ marginLeft: 6 }}>程序生成 · 非 AI</span>}
+              <table className="tbl" style={{ marginTop: 8 }}>
+                <tbody>
+                  <tr><th>模型版本</th><td className="mono">{x.modelVersion || '—'}</td></tr>
+                  <tr><th>seed / 请求 ID</th><td className="mono">{x.seed ?? '—'} / {x.requestId || '—'}</td></tr>
+                  <tr><th>提示词摘要</th><td>{x.promptSummary || '—'}</td></tr>
+                  <tr><th>生成时间</th><td>{x.generatedAt ? new Date(x.generatedAt).toLocaleString() : '—'}</td></tr>
+                  <tr><th>输入来源</th><td>{x.sourceCodes.join('、') || '—'}</td></tr>
+                  <tr><th>原貌审核</th><td>{x.review ? `${x.review.statusLabel}${x.review.reviewer ? ` · ${x.review.reviewer}` : ''}` : '不涉及'}</td></tr>
+                  {x.master && <tr><th>母版 SHA-256</th><td className="mono">{x.master.sha256}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            {x.status === 'ready' && (d.activeVersionId === x.id ? <span className="chip ok">当前使用</span> : <button className="btn small outline" onClick={() => switchTo(x.id)} disabled={d.locked}>切换到此版本</button>)}
+          </div>
+        ))}
+      </Dialog>
+    </div>
+  )
+}

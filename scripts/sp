@@ -45,13 +45,14 @@ start_env() { # dev|test
   env_of "$1"
   (cd backend && "$PY" -m app.seed >/dev/null)
   if [ -f "$RUN_DIR/api.pid" ] && kill -0 "$(cat "$RUN_DIR/api.pid")" 2>/dev/null; then echo "[$1] 已在运行"; return 0; fi
-  (cd backend && nohup "$PY" -m uvicorn app.main:app --host 127.0.0.1 --port "$STREETPRINT_PORT" >"$LOG_DIR/api.log" 2>&1 & echo $! >"$RUN_DIR/api.pid")
-  (cd backend && nohup "$PY" -m app.worker >"$LOG_DIR/worker.log" 2>&1 & echo $! >"$RUN_DIR/worker.pid")
+  (cd backend; nohup "$PY" -m uvicorn app.main:app --host 127.0.0.1 --port "$STREETPRINT_PORT" >"$LOG_DIR/api.log" 2>&1 </dev/null & echo $! >"$RUN_DIR/api.pid")
+  (cd backend; nohup "$PY" -m app.worker >"$LOG_DIR/worker.log" 2>&1 </dev/null & echo $! >"$RUN_DIR/worker.pid")
+  export VITE_API_TARGET="http://127.0.0.1:$STREETPRINT_PORT"
   if [ "$1" = test ]; then
-    (cd frontend && VITE_API_TARGET="http://127.0.0.1:$STREETPRINT_PORT" npx vite build --logLevel error >/dev/null && \
-      VITE_API_TARGET="http://127.0.0.1:$STREETPRINT_PORT" nohup npx vite preview --host 127.0.0.1 --port "$FRONT_PORT" --strictPort >"$LOG_DIR/web.log" 2>&1 & echo $! >"$RUN_DIR/web.pid")
+    (cd frontend && npx vite build --logLevel error >"$LOG_DIR/build.log" 2>&1) || { echo "前端构建失败，见 $LOG_DIR/build.log" >&2; exit 1; }
+    (cd frontend; nohup node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port "$FRONT_PORT" --strictPort >"$LOG_DIR/web.log" 2>&1 </dev/null & echo $! >"$RUN_DIR/web.pid")
   else
-    (cd frontend && VITE_API_TARGET="http://127.0.0.1:$STREETPRINT_PORT" nohup npx vite --host 127.0.0.1 --port "$FRONT_PORT" --strictPort >"$LOG_DIR/web.log" 2>&1 & echo $! >"$RUN_DIR/web.pid")
+    (cd frontend; nohup node node_modules/vite/bin/vite.js --host 127.0.0.1 --port "$FRONT_PORT" --strictPort >"$LOG_DIR/web.log" 2>&1 </dev/null & echo $! >"$RUN_DIR/web.pid")
   fi
   wait_http "http://127.0.0.1:$STREETPRINT_PORT/api/v1/health" 40 || { echo "后端未启动，见 $LOG_DIR/api.log" >&2; exit 1; }
   wait_http "http://127.0.0.1:$FRONT_PORT/" 90 || { echo "前端未启动，见 $LOG_DIR/web.log" >&2; exit 1; }

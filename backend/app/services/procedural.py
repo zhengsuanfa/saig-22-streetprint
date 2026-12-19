@@ -486,8 +486,46 @@ def render_lattice(inp: GenInput, S: int) -> GenOutput:
 RENDERERS = {"A": render_woodcut, "B": render_cyanotype, "C": render_lattice}
 
 
+# Style preferences are a deterministic tone pass on top of the composition (they never replace the three layouts).
+STYLE_TONES = {
+    "暖调复古": "warm",
+    "清新淡雅": "light",
+    "高对比": "contrast",
+    "低饱和": "muted",
+}
+
+
+def apply_tones(img: Image.Image, prefs: Sequence[str]) -> Tuple[Image.Image, List[str]]:
+    from PIL import ImageEnhance
+
+    applied = []
+    for pref in prefs or []:
+        tone = STYLE_TONES.get(pref.strip())
+        if not tone or pref in applied:
+            continue
+        if tone == "warm":
+            r, g, b = img.split()
+            r = r.point(lambda v: min(255, int(v * 1.05 + 6)))
+            b = b.point(lambda v: int(v * 0.9))
+            img = Image.merge("RGB", (r, g, b))
+        elif tone == "light":
+            img = ImageEnhance.Brightness(img).enhance(1.07)
+            img = ImageEnhance.Color(img).enhance(0.85)
+        elif tone == "contrast":
+            img = ImageEnhance.Contrast(img).enhance(1.22)
+        elif tone == "muted":
+            img = ImageEnhance.Color(img).enhance(0.62)
+        applied.append(pref.strip())
+    return img, applied
+
+
 def generate(slot: str, inp: GenInput, size: int) -> GenOutput:
-    return RENDERERS[slot](inp, size)
+    out = RENDERERS[slot](inp, size)
+    if inp.style_prefs:
+        out.image, applied = apply_tones(out.image, inp.style_prefs)
+        if applied:
+            out.summary = f"{out.summary}；风格偏好：{'、'.join(applied)}"
+    return out
 
 
 def structural_signature(img: Image.Image, n: int = 32) -> List[int]:
