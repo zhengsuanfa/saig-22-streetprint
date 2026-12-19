@@ -1,8 +1,8 @@
 # 测试报告（脱敏）· 街印 #22
 
-- 运行：`scripts/sp test`，2026-12-19 11:28（北京时间；SAIG 接入与动效之后的全量回归），本机 macOS，Python 3.9.6，Node 22，Google Chrome（Playwright `channel: chrome`）。
+- 运行：`scripts/sp test`，2026-12-19 13:57（北京时间；依赖安全升级之后的全量回归：vite 5.4.21、Playwright 1.66.1、react-router 6.30.6、fastapi 0.128.8、starlette 0.49.3、pillow 11.3.0，见 [README 第 8 节](../README.md#8-依赖安全审计与残余风险2026-12-19)），本机 macOS，Python 3.9.6，Node 22，Google Chrome（Playwright `channel: chrome`）。
 - 环境：隔离测试栈。前端 6122、API 9122，数据目录 `var/test`；pytest 用 `var/test-pytest`；进程级集成用 7220–7229。开发库（8122）未参与。
-- 原始日志在本机 `evidence/test-runs/20261219-112835/`（`00-static.txt`、`01-pytest.txt`、`pytest.xml`、`04-e2e.txt`、`e2e-results.json`、下载并解析过的文件、响应式截图）。该目录被 gitignore，不入库，用同一命令可重新生成。
+- 原始日志在本机 `evidence/test-runs/20261219-135757/`（`00-static.txt`、`01-pytest.txt`、`pytest.xml`、`04-e2e.txt`、`e2e-results.json`、下载并解析过的文件、响应式截图）。该目录被 gitignore，不入库，用同一命令可重新生成。
 - 汇总命令：`python3 scripts/summarize_run.py evidence/test-runs/<stamp> <sp test 控制台日志>`。
 - 脱敏：令牌、签名参数在服务端日志和评委请求日志中替换为 `***`（单元测试 `test_log_redaction`、独立验收 `test_runs_record_raw_facts_steps_and_timing` 断言）。本报告不含令牌、密钥或个人信息。
 - **报告里的判定是自动比对或待人工确认的结果，不是老师打分。**
@@ -18,10 +18,14 @@
 | 独立验收（pypdf / pypdfium2 解析，8 题、未见主题、改规格、拔来源、超时重试） | 15 | 15 | 0 | 0 | 0 | `… pytest tests/independent` |
 | 盲测（5 个开发中未用过的主题 + 不重叠自检） | 6 | 6 | 0 | 0 | 0 | `… pytest tests/blind` |
 | 浏览器端到端（Playwright，真实点击 / 上传 / 下载 + pdf-lib / JSZip 解析；含 3D 动效 E2E-M1–M4） | 16 | 16 | 0 | 0 | 0 | `cd frontend && E2E_BASE=http://127.0.0.1:6122 npx playwright test` |
-| 真实外部服务（SAIG，**单独命令，默认测试不调用**） | 7 | 7 | 0 | 0 | 0 | `scripts/sp test-real`：后端 6 项 + 浏览器 REAL-01「SAIG OK」；另 REAL-02 业务链路按需运行 1 次：功能断言与独立包核验全部通过，末尾控制台检查把预期的 409（正式出稿被拦截）计成报错，已修正过滤，为省调用未重跑（见 [docs/saig.md](../docs/saig.md#7-真实-api-测试结果2026-12-19)） |
+| 真实外部服务（SAIG，**单独命令，默认测试不调用**） | 7 | 7 | 0 | 0 | 0 | `scripts/sp test-real`：后端 6 项 + 浏览器 REAL-01「SAIG OK」；另 REAL-02 业务链路按需运行 1 次：功能断言与独立包核验全部通过；当时末尾控制台检查把预期的 409（正式出稿被拦截）计成报错。修正过滤后用 REAL-02R 复测（复用同一项目，0 次 SAIG 调用）：通过，预期 409 被过滤 1 次、其他报错 0（见 [docs/saig.md](../docs/saig.md#7-真实-api-测试结果2026-12-19)） |
 | 人工验收（原貌对照、实物打样、商业吸引力） | 3 | — | — | — | **3（待人工）** | 见第 4 节 |
 
-默认命令 `scripts/sp test` 可执行自动用例 260 个（静态 1 + pytest 243 + E2E 16）：通过 260，失败 0，跳过 0；Playwright `retries: 0`，没有靠重试才通过的用例。默认测试不触网、不调用付费接口（测试环境忽略 `.env`）。真实 SAIG 补测 7 项另跑，全部通过；待人工 3 项。
+默认命令 `scripts/sp test` 可执行自动用例 260 个（静态 1 + pytest 243 + E2E 16）：通过 260，失败 0，跳过 0；Playwright `retries: 0`，没有靠重试才通过的用例。
+
+升级后的前两次全量运行各有 1 项 E2E 失败，均已查明原因、修正测试后重跑全量。两处修正都没有放宽阈值：
+- **E2E-02**：失败项是 `net::ERR_ABORTED`，原因是测试自己 `reload` / `goto` 时，旧页面仍在进行中的 API 请求被浏览器取消，并非服务端或网络故障。现在只把「主框架由测试导航之后才被取消」的请求另记在 `abortedByNavigation`，附在报告里；其他中断、网络错误和 5xx 照常判失败。
+- **E2E-M4**：320 px 下「左转」按钮测得高 35.9998 px（阈值 36）。原因是测量时页面 0.24 s 的入场位移动画尚未结束，残留 0.03 px 偏移；按钮本身 `min-height: 36px`，`offsetHeight` 为 36。现在等有限时长的动画结束后再量，阈值仍是 36。默认测试不触网、不调用付费接口（测试环境忽略 `.env`）。真实 SAIG 补测 7 项另跑，全部通过；待人工 3 项。
 
 ## 2. 评委 8 题（独立验收 `test_judge_cases.py`，通过评委接口执行）
 

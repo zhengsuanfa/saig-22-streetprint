@@ -179,6 +179,8 @@ test('E2E-M4 3D 视图在 1440/1280/390/375/320 宽度可用：不溢出、控�
     await openApply(page, pid, '&view=3d')
     const host = page.getByTestId('mockup-3d-canvas')
     await expect(host).toHaveAttribute('data-painted', '3', { timeout: 30_000 })
+    // measure the settled layout: the 0.24 s page-entry translate can leave sub-pixel offsets in bounding boxes
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))))
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(overflow, `${w}px 无横向溢出`).toBeLessThanOrEqual(0)
     const clipped = await page.locator('.scene').evaluate((sc) => {

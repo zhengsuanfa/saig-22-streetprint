@@ -127,19 +127,23 @@ curl -s -X POST $B/projects/$PID/generations -H "Authorization: Bearer $TOKEN" -
 | `scripts/sp test-real`：后端 6 项（模型列表、SAIG OK、多轮、结构化、1 套真实 AI 图像、错误密钥 401 不重试） | 6/6 通过，本轮 7 次请求（chat 5、image 1、models 1） | `evidence/saig/test-real-backend.json` |
 | REAL-01：浏览器 `/judge`「连通自检」→ 本后端 → SAIG | 通过，真实回复 `SAIG OK`，页面未直连任何第三方主机，控制台 0 报错 | `evidence/saig/saig-ok-browser.json`、`saig-ok-panel.png`、`saig-ok-judge.png` |
 | REAL-02（需显式 `SAIG_REAL_BUSINESS=1`）：新主题「咸安坊」→ 三套真实 AI 方案 → 预检 → 正式出稿被原貌复核拦截 → 校验包 | 三套 78 s 生成（原图均 2048×2048，母版 3012/3200/3599 px）；预检唯一阻断项是「建筑原貌复核」；正式导出返回 409 `EXPORT_BLOCKED`；校验包 9 份 PDF 经 `scripts/verify_package.py` 独立核验通过 | `evidence/saig/business-run.json`、`business-package-verify.json`、`business-0*.png`；ZIP 在本机 `evidence/test-runs/saig-business/`（约 98 MB，不入库） |
+| REAL-02R（复测控制台过滤，**0 次 SAIG 调用**）：`scripts/replay_real02.py prj_9464211543554ffc` 复用 REAL-02 已生成的「咸安坊」项目，只重放浏览器段：打开三套 AI 方案 → 正式出稿 → 校验包 | 通过（30 s）：三套均为「AI 生成」徽标；预检唯一阻断项仍是 `architecture`；正式导出 HTTP 409；控制台里预期的 409 出现 1 次并被过滤，其他报错 0；SAIG 调用计数前后均为 13；新校验包 9 份 PDF，`verify_package.py` 独立核验 PASS | `evidence/saig/business-replay.json`、`business-replay-verify.json` |
 
 REAL-02 的运行记录：
-- 只运行过一次，功能断言全部通过。
-- 末尾的控制台检查把浏览器对预期 409（正式出稿被拒）的日志当成了报错。之后已把这条预期 409 排除，其他控制台报错仍会判失败。
-- 为节省调用没有重跑。
+- 只运行过一次（产生费用的那一次），功能断言全部通过。
+- 当时末尾的控制台检查把浏览器对预期 409（正式出稿被拒）的日志当成了报错。之后把过滤抽成 `frontend/e2e-real/console.ts`，REAL-02 与 REAL-02R 共用：只排除预期的 409，其他控制台报错仍判失败。
+- 过滤修复用 REAL-02R 复测：不再生成，复用同一项目，断言「预期 409 确实出现过且被过滤」「其他报错为 0」「SAIG 调用数不变」，三项都成立。
+- REAL-02R 需要以 REAL-02 当时那个一次性浏览器会话的身份打开项目，所以脚本在开发库里为该项目的所有者签发一个 30 分钟的临时令牌（与评委执行器同一套 `AccessToken` 机制）。令牌经环境变量交给 Playwright，不打印，结束后删除；脚本只接受开发库、设计师身份的项目。
 
-**今天实际发往 SAIG 的请求共 32 次**：
+**今天实际发往 SAIG 的请求共 35 次**：
 - 开发探测 6 次（models 1、image 2，其中 1 次因尺寸格式被网关拒绝、chat 3）。
 - `test-real` 后端三轮 16 次（含 2 次故意的错误密钥 401）。
 - 浏览器 REAL-01 两次各 1 次。
 - REAL-02 共 8 次（image 3、视觉 chat 5：B、C 两套的自检各修复 1 次）。
+- 录制评委视频 00（技术架构）时点了 3 次评委页「校验连通（免费）」，共 3 次 models 列表请求。
+- REAL-02R 0 次。
 
-合计 image 7、chat 22、models 3。
+合计 image 7、chat 22、models 6（开发库 `ai_calls` 表逐条可查）。
 
 ## 8. 仍需人工或授权
 

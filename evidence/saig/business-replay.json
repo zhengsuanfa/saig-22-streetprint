@@ -1,0 +1,32 @@
+{
+  "what": "REAL-02R：复用 REAL-02 已生成的 SAIG 项目，只重放浏览器段（正式出稿 → 预期 409 拦截 → 校验包），核对控制台过滤；不产生新的 SAIG 调用",
+  "at": "2026-12-19T05:01:26.016Z",
+  "projectId": "prj_9464211543554ffc",
+  "theme": "咸安坊",
+  "preflight": {
+    "status": "blocked",
+    "readyCount": 0,
+    "total": 9,
+    "blockingCheckIds": [
+      "architecture"
+    ]
+  },
+  "formalExport": {
+    "status": 409
+  },
+  "proofPackage": {
+    "file": "咸安坊_校验包.zip",
+    "localPath": "evidence/test-runs/saig-business/咸安坊_校验包.zip",
+    "bytes": 102765487,
+    "printPdfs": 9,
+    "mode": "proof"
+  },
+  "console": {
+    "expected409Filtered": 1,
+    "otherErrors": []
+  },
+  "saigCalls": {
+    "before": 13,
+    "after": 13
+  }
+}

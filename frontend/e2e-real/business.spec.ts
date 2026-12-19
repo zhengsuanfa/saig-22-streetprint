@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import JSZip from 'jszip'
+import { consoleCollector } from './console'
 
 const REPO = join(process.cwd(), '..')
 const OUT = process.env.SAIG_EVIDENCE_DIR || join(REPO, 'evidence', 'saig')
@@ -15,9 +16,10 @@ test.skip(process.env.SAIG_REAL_BUSINESS !== '1', '默认不跑：会产生约 3
 test('REAL-02 新主题 → 三套真实 AI 方案 → 预检 → 正式出稿被原貌复核拦截 → 校验包 9 份 PDF', async ({ page }) => {
   test.setTimeout(900_000)
   mkdirSync(OUT, { recursive: true }); mkdirSync(ZIP_DIR, { recursive: true })
-  const consoleErrors: string[] = []
   // the formal-export refusal is an expected 409 (EXPORT_BLOCKED); Chrome logs it as a console error — anything else counts
-  page.on('console', (m) => { if (m.type() === 'error' && !/status of 409 \(Conflict\)/.test(m.text())) consoleErrors.push(m.text()) })
+  const cons = consoleCollector()
+  const consoleErrors = cons.errors
+  page.on('console', cons.onConsole)
   const t0 = Date.now()
 
   await page.goto('/?tab=create&new=1')

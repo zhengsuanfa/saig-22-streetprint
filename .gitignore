@@ -24,3 +24,7 @@ frontend/tsconfig.tsbuildinfo
 *.tsbuildinfo
 evidence/test-runs/
 frontend/test-results-real/
+.venv-video/
+frontend/test-results-video/
+# 评委演示视频：mp4 体积大，不入库（用 scripts/sp video 重新生成；index.json 记录时长与 SHA-256）
+evidence/video/*.mp4

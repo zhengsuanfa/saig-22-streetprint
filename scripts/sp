@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 街印 StreetPrint 一键脚本：init | start | stop | status | reset-demo | test | test-real | clean-test
+# 街印 StreetPrint 一键脚本：init | start | stop | status | reset-demo | test | test-real | clean-test | video
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -135,6 +135,25 @@ cmd_test_real() { # 真实 SAIG 联调：后端真实调用（独立 var/test-re
   [ "$r1$r2" = "00" ]
 }
 
+cmd_video() { # 评委演示视频：配音 → 实机录屏（开发栈 5122/8122）→ 合成。参数传给 Playwright（如 03-05 只录尺寸题）
+  if ! curl -fs "http://127.0.0.1:8122/api/v1/health" >/dev/null 2>&1; then echo "开发环境未运行：先 scripts/sp start"; return 3; fi
+  local VPY="$ROOT/.venv-video/bin/python"
+  if [ ! -x "$VPY" ]; then python3 -m venv "$ROOT/.venv-video" && "$ROOT/.venv-video/bin/pip" install -q -r scripts/video/requirements.txt; fi
+  local tts="${VIDEO_TTS:-}"
+  if [ -z "$tts" ]; then if grep -Eq '^DOUBAO_TTS_API_KEY=.+' "$ROOT/.env" 2>/dev/null; then tts=doubao; else tts=say; fi; fi
+  "$VPY" scripts/video/tts.py --provider "$tts" || { echo "配音失败（$tts）：检查 .env 的 DOUBAO_TTS_API_KEY 与 seed-tts-3.0 音色；临时可用 VIDEO_TTS=say scripts/sp video（本机语音）"; return 4; }
+  export VIDEO_TTS="$tts"
+  if [ -n "${VIDEO_AI_PROJECT:-}" ]; then
+    # 22-01 复看今天已由 SAIG 生成的项目（不再调用网关）：临时令牌只在本次录制期间有效
+    "$ROOT/.venv/bin/python" scripts/video/with_viewer_token.py "$VIDEO_AI_PROJECT" -- npx playwright test -c playwright.video.config.ts "$@"
+  else
+    echo "未设 VIDEO_AI_PROJECT=prj_…（已有 AI 项目）：跳过 22-01/22-02"
+    (cd frontend && VIDEO_SKIP_AI=1 npx playwright test -c playwright.video.config.ts "$@")
+  fi
+  "$VPY" scripts/video/mux.py --voice "$tts"
+  echo "== 视频输出：$ROOT/evidence/video/（配音：$tts）"
+}
+
 case "${1:-help}" in
   init) cmd_init ;;
   start) start_env dev ;;
@@ -143,8 +162,9 @@ case "${1:-help}" in
   reset-demo) cmd_reset_demo ;;
   test) cmd_test ;;
   test-real) cmd_test_real ;;
+  video) shift; cmd_video "$@" ;;
   start-test) start_env test ;;
   stop-test) stop_env test ;;
   clean-test) stop_env test; rm -rf "$ROOT/var/test" "$ROOT/var/test-pytest"; echo "已清除测试数据" ;;
-  *) echo "用法: scripts/sp {init|start|stop|status|reset-demo|test|test-real|start-test|stop-test|clean-test}" ;;
+  *) echo "用法: scripts/sp {init|start|stop|status|reset-demo|test|test-real|video|start-test|stop-test|clean-test}" ;;
 esac

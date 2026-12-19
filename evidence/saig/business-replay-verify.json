@@ -1,0 +1,310 @@
+{
+  "items": [
+    {
+      "file": "print/A_朱砂街角_冰箱贴_66x66mm.pdf",
+      "slot": "A",
+      "product": "magnet",
+      "trimMm": [
+        60.0,
+        60.0
+      ],
+      "bleedMm": [
+        66.0,
+        66.0
+      ],
+      "trimErrMm": 0.0,
+      "bleedErrMm": 0.0,
+      "imagePx": [
+        780,
+        780
+      ],
+      "minPx": [
+        780,
+        780
+      ],
+      "bleedStripWhite": {
+        "left": 0.0,
+        "right": 0.0,
+        "bottom": 0.0,
+        "top": 0.0
+      },
+      "outsideBleedInk": 0.0249,
+      "aiGenerated": true,
+      "aiMarkInPdf": true,
+      "sha256": "107930e7ca110cdc813bf662ae3033b35d94552d5ab3a6c4f0382a4bbd2c35a4"
+    },
+    {
+      "file": "print/A_朱砂街角_帆布袋_206x246mm.pdf",
+      "slot": "A",
+      "product": "tote-print",
+      "trimMm": [
+        200.0,
+        240.0
+      ],
+      "bleedMm": [
+        206.0,
+        246.0
+      ],
+      "trimErrMm": 0.0,
+      "bleedErrMm": 0.0,
+      "imagePx": [
+        2434,
+        2906
+      ],
+      "minPx": [
+        2434,
+        2906
+      ],
+      "bleedStripWhite": {
+        "left": 0.0,
+        "right": 0.0,
+        "bottom": 0.0,
+        "top": 0.0
+      },
+      "outsideBleedInk": 0.0123,
+      "aiGenerated": true,
+      "aiMarkInPdf": true,
+      "sha256": "7094c8362b6e38811f86929483b74e622ec17dcbbc72d9517fccb4b680d98ac0"
+    },
+    {
+      "file": "print/A_朱砂街角_明信片_154x106mm.pdf",
+      "slot": "A",
+      "product": "postcard",
+      "trimMm": [
+        148.0,
+        100.0
+      ],
+      "bleedMm": [
+        154.0,
+        106.0
+      ],
+      "trimErrMm": 0.0,
+      "bleedErrMm": 0.0,
+      "imagePx": [
+        1819,
+        1252
+      ],
+      "minPx": [
+        1819,
+        1252
+      ],
+      "bleedStripWhite": {
+        "left": 0.0,
+        "right": 0.0,
+        "bottom": 0.0,
+        "top": 0.0
+      },
+      "outsideBleedInk": 0.0195,
+      "aiGenerated": true,
+      "aiMarkInPdf": true,
+      "sha256": "a31e05d5667d89f13e61be4bff12e6fb31545e76ab09c99398ff693c27a0b3cf"
+    },
+    {
+      "file": "print/B_蓝晒立面_冰箱贴_66x66mm.pdf",
+      "slot": "B",
+      "product": "magnet",
+      "trimMm": [
+        60.0,
+        60.0
+      ],
+      "bleedMm": [
+        66.0,
+        66.0
+      ],
+      "trimErrMm": 0.0,
+      "bleedErrMm": 0.0,
+      "imagePx": [
+        780,
+        780
+      ],
+      "minPx": [
+        780,
+        780
+      ],
+      "bleedStripWhite": {
+        "left": 0.0,
+        "right": 0.0,
+        "bottom": 0.0,
+        "top": 0.0
+      },
+      "outsideBleedInk": 0.0245,
+      "aiGenerated": true,
+      "aiMarkInPdf": true,
+      "sha256": "728fe56dc942a17b867ebf86dfa4eeb5fabf9e10cb7583d70d3159b9510dc1fc"
+    },
+    {
+      "file": "print/B_蓝晒立面_帆布袋_206x246mm.pdf",
+      "slot": "B",
+      "product": "tote-print",
+      "trimMm": [
+        200.0,
+        240.0
+      ],
+      "bleedMm": [
+        206.0,
+        246.0
+      ],
+      "trimErrMm": 0.0,
+      "bleedErrMm": 0.0,
+      "imagePx": [
+        2434,
+        2906
+      ],
+      "minPx": [
+        2434,
+        2906
+      ],
+      "bleedStripWhite": {
+        "left": 0.0,
+        "right": 0.0,
+        "bottom": 0.0,
+        "top": 0.0
+      },
+      "outsideBleedInk": 0.0124,
+      "aiGenerated": true,
+      "aiMarkInPdf": true,
+      "sha256": "28dfd1125707cbf12b1abe5bf1595f2766c4f8638793859a24a47c175965eddc"
+    },
+    {
+      "file": "print/B_蓝晒立面_明信片_154x106mm.pdf",
+      "slot": "B",
+      "product": "postcard",
+      "trimMm": [
+        148.0,
+        100.0
+      ],
+      "bleedMm": [
+        154.0,
+        106.0
+      ],
+      "trimErrMm": 0.0,
+      "bleedErrMm": 0.0,
+      "imagePx": [
+        1819,
+        1252
+      ],
+      "minPx": [
+        1819,
+        1252
+      ],
+      "bleedStripWhite": {
+        "left": 0.0,
+        "right": 0.0,
+        "bottom": 0.0,
+        "top": 0.0
+      },
+      "outsideBleedInk": 0.0193,
+      "aiGenerated": true,
+      "aiMarkInPdf": true,
+      "sha256": "c3a2e6ce5abf7c2e5c48a9dd21d24475acd45e7894ea554d9a30abb42440f0df"
+    },
+    {
+      "file": "print/C_窗格节奏_冰箱贴_66x66mm.pdf",
+      "slot": "C",
+      "product": "magnet",
+      "trimMm": [
+        60.0,
+        60.0
+      ],
+      "bleedMm": [
+        66.0,
+        66.0
+      ],
+      "trimErrMm": 0.0,
+      "bleedErrMm": 0.0,
+      "imagePx": [
+        780,
+        780
+      ],
+      "minPx": [
+        780,
+        780
+      ],
+      "bleedStripWhite": {
+        "left": 0.0,
+        "right": 0.0,
+        "bottom": 0.0,
+        "top": 0.0
+      },
+      "outsideBleedInk": 0.0243,
+      "aiGenerated": true,
+      "aiMarkInPdf": true,
+      "sha256": "725ae7ddb5dc0154ce47f4dd213fdb6ad1b6d66b40551842300148d6c150ed7f"
+    },
+    {
+      "file": "print/C_窗格节奏_帆布袋_206x246mm.pdf",
+      "slot": "C",
+      "product": "tote-print",
+      "trimMm": [
+        200.0,
+        240.0
+      ],
+      "bleedMm": [
+        206.0,
+        246.0
+      ],
+      "trimErrMm": 0.0,
+      "bleedErrMm": 0.0,
+      "imagePx": [
+        2434,
+        2906
+      ],
+      "minPx": [
+        2434,
+        2906
+      ],
+      "bleedStripWhite": {
+        "left": 0.0,
+        "right": 0.0,
+        "bottom": 0.0,
+        "top": 0.0
+      },
+      "outsideBleedInk": 0.0122,
+      "aiGenerated": true,
+      "aiMarkInPdf": true,
+      "sha256": "19be318254ea10cc4194408f9c925d1e1bfcfb01380a12b14666cd23ad3f1d6c"
+    },
+    {
+      "file": "print/C_窗格节奏_明信片_154x106mm.pdf",
+      "slot": "C",
+      "product": "postcard",
+      "trimMm": [
+        148.0,
+        100.0
+      ],
+      "bleedMm": [
+        154.0,
+        106.0
+      ],
+      "trimErrMm": 0.0,
+      "bleedErrMm": 0.0,
+      "imagePx": [
+        1819,
+        1252
+      ],
+      "minPx": [
+        1819,
+        1252
+      ],
+      "bleedStripWhite": {
+        "left": 0.0,
+        "right": 0.0,
+        "bottom": 0.0,
+        "top": 0.0
+      },
+      "outsideBleedInk": 0.0195,
+      "aiGenerated": true,
+      "aiMarkInPdf": true,
+      "sha256": "ed9d9c9da183a1939a8712b98bbadbc3af8b2e48bf716f99278244110457eab0"
+    }
+  ],
+  "root": "咸安坊_校验包",
+  "mode": "proof",
+  "aiOriginals": 3,
+  "sourceRows": 18,
+  "reviewStates": [
+    "待复核"
+  ],
+  "fails": [],
+  "passed": true
+}

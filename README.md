@@ -12,6 +12,7 @@
 | [docs/acceptance-matrix.md](docs/acceptance-matrix.md) | 验收矩阵（考题 / 红线 / 主画面 / 接口 → 测试编号 → 自动或人工） |
 | [docs/control-matrix.md](docs/control-matrix.md) | 每个按钮：控件 → 方法 + URL → 请求/响应 → 数据库/文件 → 异常 → 测试编号 |
 | [docs/demo-script.md](docs/demo-script.md) | 5 分钟演示稿与现场失败备用方案 |
+| [scripts/video/README.md](scripts/video/README.md) | 评委演示视频：00 技术架构与目录 + 22-01～22-08 逐题实机录屏与讲解配音（`scripts/sp video`，输出 `evidence/video/`） |
 | [evidence/](evidence/) | 真实应用截图 01–05（另附 06 评委页）、[脱敏测试报告](evidence/test-report.md)、`evidence/saig/` SAIG 真实联调证据；`evidence/test-runs/` 为本机测试日志，不入库 |
 | [JUDGE.md](JUDGE.md) · [BRIEF.md](BRIEF.md) | 评委手册、题面（交接原件，未改） |
 
@@ -55,6 +56,10 @@ scripts/sp test-real   # 真实 SAIG 联调：后端 6 项 + 浏览器「只回�
 scripts/sp clean-test  # 停止测试栈并删除 var/test、var/test-pytest
 ```
 
+```bash
+VIDEO_AI_PROJECT=prj_… scripts/sp video   # 评委演示视频：豆包旁白 → 开发栈实机录屏 → 合成字幕，输出 evidence/video/（不调用 SAIG 生成；22-01 复看已有 AI 项目）
+```
+
 数据都在 `var/<环境>/`（SQLite `streetprint.db`、`files/`、`tmp/`、`run/`、`logs/`）。开发与测试分库、分目录、分端口：dev 5122/8122，test 6122/9122，测试用辅助端口只用 7220–7229。重启后项目、版本、文件、签名下载链接仍可读回；worker 意外退出后租约到期（默认 45 s）任务由新 worker 接手。
 
 ## 2. 架构与取舍
@@ -83,6 +88,7 @@ scripts/sp clean-test  # 停止测试栈并删除 var/test、var/test-pytest
 | `SAIG_MODEL` / `SAIG_VISION_MODEL` / `SAIG_IMAGE_MODEL` / `SAIG_IMAGE_SIZE` | 文本 / 视觉 / 图像模型与图像尺寸（默认 `qwen4-max` / 同文本 / `qwen-image-2.0` / `2048x2048`）；改值后重启即切换模型 |
 | `SAIG_TIMEOUT_S` / `SAIG_IMAGE_TIMEOUT_S` / `SAIG_MAX_CONCURRENCY` / `SAIG_RATE_PER_MIN` / `SAIG_MAX_RETRIES` / `SAIG_VISION_CHECK` | 超时、并发、每分钟上限、文本重试上限、生成后视觉自检开关 |
 | `STREETPRINT_ALLOW_JUDGE_AI` | 评委演示是否允许调用收费 AI，默认 0 |
+| `DOUBAO_TTS_API_KEY` / `DOUBAO_TTS_MODEL` / `DOUBAO_TTS_VOICE` / `DOUBAO_TTS_SPEED` | 仅本机录制评委演示视频时的旁白（豆包语音合成 `doubao-seed-tts-3.0`，`scripts/video/tts.py` 读取；产品与后端不使用）；为空时视频用 macOS 本机语音 |
 
 **真实服务联调**（SAIG 已授权并配置）：`scripts/sp start` → `scripts/sp test-real`。它包含两部分：
 - 后端真实联调 6 项，约 7 次请求，在独立的 `var/test-real` 数据目录。
@@ -106,6 +112,7 @@ scripts/sp clean-test  # 停止测试栈并删除 var/test、var/test-pytest
 | three 0.187.0（3D 样机预览，懒加载）· @types/three 0.187.0（开发） | npm registry | 安装约 23 MB（另 @types/three 4.7 MB）；构建后独立分块 570 kB（gzip 146 kB），首屏包不变 | MIT |
 | 字体 ZCOOL XiaoWei Regular | google/fonts（`scripts/sp init` 下载，SHA-256 `a42b6201…7ff1` 校验） | 6.3 MB | SIL OFL 1.1（`backend/assets/fonts/OFL.txt`） |
 | 浏览器 | 本机已装 Google Chrome | — | 不随仓库分发 |
+| imageio-ffmpeg 0.6.0（内置 ffmpeg 7.1 arm64，仅录制评委视频用） | PyPI，装在项目内 `.venv-video/`（不入库） | wheel 21 MB，安装后约 47 MB | BSD-2-Clause（内置 ffmpeg 为 GPL 构建，只在本机生成视频，不随产品分发） |
 
 不使用任何付费服务；未安装系统级软件。
 
@@ -118,3 +125,50 @@ scripts/sp clean-test  # 停止测试栈并删除 var/test、var/test-pytest
 ## 7. 交接原件
 
 `docs/index.html`（离线评审页，可直接打开或 `python3 -m http.server 8080 --bind 127.0.0.1 --directory docs`）、`docs/design/01–05.png`、`figma-map.json`、`docs/fixtures/*`、`tests/verify.py` 均保留未改。[Figma 画布](https://www.figma.com/design/o9pyJblk2NvUkRUOFDsgUY/数命科技?node-id=103-3)只读参考。
+
+## 8. 依赖安全审计与残余风险（2026-12-19）
+
+审计方式如下，「级别」取自 npm advisory 与 OSV：
+- 前端：`npm audit`。
+- 后端：`pip-audit 2.9.0 --path .venv/lib/python3.9/site-packages`。pip-audit 装在临时目录，不进项目依赖。
+
+**已升级。** 只升到不跨主版本、且仍支持本机 Python 3.9 的版本，随后全量回归，结果见 [evidence/test-report.md](evidence/test-report.md)：
+
+| 包 | 旧 → 新 | 消除的公告 |
+| --- | --- | --- |
+| vite | 5.4.11 → 5.4.21 | 5.4.12～5.4.21 回补的开发服务器修复（`server.fs` 访问限制绕过等） |
+| @playwright/test、playwright | 1.49.1 → 1.66.1 | 浏览器下载不校验证书（high；本项目用本机 Chrome，不下载浏览器） |
+| react-router、react-router-dom（@remix-run/router） | 6.28.0 → 6.30.6（1.21.0 → 1.23.4） | @remix-run/router ≤ 1.23.2 的 high 公告 |
+| fastapi | 0.115.14 → 0.128.8 | 本身无公告；放开 starlette 的版本上限 |
+| starlette | 0.46.2 → 0.49.3 | 修复版本为 0.47.2、0.49.1 的两条 |
+| pillow | 11.2.1 → 11.3.0 | 修复版本为 11.3.0 的一条（这是支持 Python 3.9 的最后版本） |
+| annotated-doc（fastapi 新增依赖） | — → 0.0.5 | MIT |
+
+**暂不升级的残余公告。** 原因有两类：
+- 需要主版本升级（按约定不做）。
+- 修复版本要求 Python ≥ 3.10。本机是 macOS 自带的 Python 3.9.6，已于 2025-10 停止维护；本轮不升级 Python，由主控决定。
+
+以下「能否被利用」都基于已核实的事实：
+- `scripts/sp` 用 `--host 127.0.0.1` 启动 uvicorn 与 vite，`vite.config.ts` 的 server / preview 也是 `127.0.0.1`。服务只能从本机访问。
+- 上传先按文件头只放行 JPEG/PNG/WebP，然后才交给 Pillow 解码（`backend/app/api/routes.py`），单个文件 ≤ 15 MB，且需要会话。
+
+| 包（当前版本） | 级别（条数） | 修复需要 | 本项目能否被利用 | 暂不升级原因 |
+| --- | --- | --- | --- | --- |
+| vite 5.4.21（含 esbuild 0.21.5） | critical 1（`.map` 路径穿越；另有两条 launch-editor 问题，仅影响 Windows）；esbuild moderate 1 | vite 8 | 只涉及开发服务器，且只绑定本机，外部主机无法访问。esbuild 那条针对 esbuild 自带的 serve 模式，vite 只把 esbuild 当编译器用 | 跨 3 个主版本，配置、插件与 Node 版本要求都变 |
+| react-router 6.30.6 / react-router-dom 6.30.6 | high 1 / moderate 1（Link/useNavigate 的反斜杠开放重定向、SSR 水合 `deserializeErrors`、`redirect()` 制表符绕过） | v7 | 不可利用：只用声明式 `<BrowserRouter>`，没有数据路由、SSR 或 loader 里的 `redirect()`；所有 `navigate()` 与 `<Link to>` 的目标都是常量（`/`、`/judge`、`/?tab=create&new=1`），URL 参数 `project`、`tab` 只当状态读，不作为跳转目标 | v6 → v7 主版本迁移 |
+| pillow 11.3.0 | 59 条：critical 6、high 35、moderate/medium 18 | 12.x / 13.0（Python ≥ 3.10） | 部分可达：已登录的本机用户上传特制 JPEG/WebP，可能触发解码器缺陷。McIdas、FlashPix、TIFF、EPS（Ghostscript）路径被文件头过滤挡在外面；本项目也不写 TIFF。另外会解码 SAIG 网关返回的图 | 需要升级 Python |
+| python-multipart 0.0.20 | 6 条：high 3、moderate 1、low 2 | ≥ 0.0.22（Python ≥ 3.10） | 「任意文件写」需要非默认配置，本项目用 FastAPI 默认的 `UploadFile`，不适用。查询串与分段头的 CPU / 内存耗尽只有本机能触发 | 需要升级 Python |
+| starlette 0.49.3 | 5 条：high 2、moderate 2、low 1 | 1.x（Python ≥ 3.10） | BadHost 路径校验绕过不适用：鉴权按路由依赖做，不按路径；`request.url.path` 只用于日志。表单 `max_fields` 耗尽只有本机能触发。StaticFiles 的 Windows 问题不适用：未使用 StaticFiles，也非 Windows | 需要升级 Python |
+| anyio 4.12.1 | critical 1（TLSStream 的 IDNA 2003 主机名编码）、moderate 1（进程池） | 4.14.2（Python ≥ 3.10） | 不可利用：未使用 anyio 的 TLSStream 与进程池；SAIG 客户端用同步 `httpx.Client` | 需要升级 Python |
+| pypdf 5.7.0 | 67 条：high 20、moderate 43、low 4 | 6.x | 不可利用：只在评委执行器（`services/judge.py`）和测试里解析本系统刚生成的 PDF，从不解析用户提供的 PDF | 主版本升级；独立核验的解析逻辑需要重新验证 |
+| pytest 8.4.1 | moderate 1 | 9.0.3 | 仅测试工具 | 主版本升级 |
+| pip 26.0.1 / setuptools 58.0.4 | pip moderate 4；setuptools high 3、moderate 1、low 1 | pip 26.2 / setuptools 84（Python ≥ 3.10） | 只是 venv 的安装工具，运行时不加载 | 需要升级 Python |
+
+**结论。** 在「本机运行、不部署」的约束下：
+- react-router、anyio、pypdf、python-multipart 的文件写入、starlette 的 BadHost 都不可利用。
+- 仍可达的是 Pillow 解码缺陷，以及 multipart / 表单的资源耗尽，而且只有本机已登录用户能触发。
+
+在部署或多人共用之前，必须先：
+- 把运行时升级到 Python 3.11+，再升级 pillow 13、python-multipart、starlette 1.x、anyio；
+- 迁移到 vite 8 与 react-router 7；
+- 然后重新审计、全量回归。

@@ -6,16 +6,32 @@ import { PDFDocument, PDFName, PDFArray, PDFNumber } from 'pdf-lib'
 
 export const OUT = process.env.E2E_OUT || 'test-results'
 
-export interface Problems { console: string[]; failed: string[]; pageErrors: string[] }
+export interface Problems { console: string[]; failed: string[]; pageErrors: string[]; abortedByNavigation: string[] }
 
 // Every test records browser console errors, uncaught page errors and failed/5xx API requests.
 // Expected 4xx responses (validation, blocked export…) are recorded but only 5xx / network failures fail the test.
+// One narrow exception: an API request still in flight when the *test itself* navigates the main frame
+// (page.goto / reload) is cancelled by the browser with net::ERR_ABORTED. That is the old document being
+// unloaded, not a server or network failure, so it is kept in `abortedByNavigation` (attached to the report)
+// instead of `failed`. Any other abort, network error or 5xx still fails the test.
 export const test = base.extend<{ problems: Problems }>({
   problems: async ({ page }, use, info) => {
-    const p: Problems = { console: [], failed: [], pageErrors: [] }
+    const p: Problems = { console: [], failed: [], pageErrors: [], abortedByNavigation: [] }
+    let navGen = 0
+    const issuedAt = new WeakMap<object, number>()
+    page.on('request', (r) => {
+      if (r.isNavigationRequest() && r.frame() === page.mainFrame()) navGen++
+      else issuedAt.set(r, navGen)
+    })
     page.on('console', (m) => { if (m.type() === 'error') p.console.push(m.text()) })
     page.on('pageerror', (e) => p.pageErrors.push(e.message))
-    page.on('requestfailed', (r) => { if (r.url().includes('/api/')) p.failed.push(`FAILED ${r.method()} ${r.url()} ${r.failure()?.errorText}`) })
+    page.on('requestfailed', (r) => {
+      if (!r.url().includes('/api/')) return
+      const line = `FAILED ${r.method()} ${r.url()} ${r.failure()?.errorText}`
+      const gen = issuedAt.get(r)
+      if (r.failure()?.errorText === 'net::ERR_ABORTED' && gen !== undefined && navGen > gen) p.abortedByNavigation.push(line)
+      else p.failed.push(line)
+    })
     page.on('response', (r) => { if (r.url().includes('/api/') && r.status() >= 400) p.failed.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`) })
     await use(p)
     await info.attach('browser-problems.json', { body: JSON.stringify(p, null, 2), contentType: 'application/json' })
