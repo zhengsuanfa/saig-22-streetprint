@@ -1,0 +1,10 @@
+{
+  "_note": "INDEPENDENT BLIND SET — never used during development, never referenced by app code, fixtures, demos, other tests or prompts. Only tests/blind/test_blind.py may read this file. Do not tune the generator against it.",
+  "themes": [
+    {"theme": "洞庭街", "motifs": ["红砖", "拱窗", "梧桐"], "preserveArchitecture": true},
+    {"theme": "胜利街", "motifs": ["石板路", "路灯", "铁艺"], "preserveArchitecture": true},
+    {"theme": "珞珈山街", "motifs": ["里分", "阳台", "树影"], "preserveArchitecture": true},
+    {"theme": "大智门火车站", "motifs": ["穹顶", "钟楼", "单车"], "preserveArchitecture": true},
+    {"theme": "一元路", "motifs": ["街角", "红砖"], "preserveArchitecture": false}
+  ]
+}

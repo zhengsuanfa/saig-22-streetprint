@@ -230,7 +230,10 @@ def exec_switch_theme(r: Runner, text: str) -> Dict:
     code, revs, _ = r.call("GET", f"/api/v1/projects/{pid}/revisions", note="列出历史版本")
     code_back, back, _ = r.call("POST", f"/api/v1/revisions/{old_rev}/activate", note="切回旧版本")
     code, old_again, _ = r.call("GET", f"/api/v1/revisions/{old_rev}", note="核对旧版本未被覆盖")
-    r.call("POST", f"/api/v1/revisions/{gen['revision']['id']}/activate", note="再切回新版本")
+    # leave the shared demo project as the judge had it: old revision active, old theme restored
+    code_p, cur, _ = r.call("GET", f"/api/v1/projects/{pid}", note="读取当前项目版本号")
+    if isinstance(cur, dict) and cur.get("theme") != old_theme:
+        r.call("PATCH", f"/api/v1/projects/{pid}", json={"theme": old_theme, "version": cur["version"]}, note=f"恢复演示项目主题 {old_theme}（新版本保留在历史中）")
     return {
         "projectId": pid, "oldTheme": old_theme, "newTheme": new_theme, "oldRevisionId": old_rev, "newRevisionId": gen["revision"]["id"],
         "oldJobId": old_detail.get("jobId"), "newJobId": gen["job"]["id"], "jobStatus": job.get("status"),

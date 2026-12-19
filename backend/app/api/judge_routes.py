@@ -19,7 +19,7 @@ from ..services import jobs as J
 from ..services import providers
 from ..services.demo import load_demo_project, sample_owner, wipe_owner_data
 from ..services.judge import CASE_META, load_cases
-from .deps import ApiError, Principal, client_ip, limiter, new_token, optional_principal, require_judge, token_hash
+from .deps import ApiError, Principal, client_ip, limiter, new_token, optional_principal, lenient_principal, require_judge, token_hash
 from .serial import file_out, job_out
 
 router = APIRouter(prefix="/api/v1")
@@ -110,7 +110,7 @@ def samples(db: Session = Depends(get_db)):
 
 
 @router.get("/judge/cases", tags=["judge"])
-def cases(p: Optional[Principal] = Depends(optional_principal), db: Session = Depends(get_db)):
+def cases(p: Optional[Principal] = Depends(lenient_principal), db: Session = Depends(get_db)):
     base = [{**c, **CASE_META.get(c["id"], {"automation": "manual", "note": ""}), "custom": False} for c in load_cases()]
     if p and p.owner:
         for jr in db.query(JudgeRun).filter(JudgeRun.owner_id == p.id, JudgeRun.case_id.like("X-%"), JudgeRun.status == "definition").all():

@@ -29,7 +29,7 @@ from ..services.render import render_bleed_raster
 from ..services.sources import KINDS, next_code
 from ..services.storage import abs_path, save_bytes, sha256_path
 from .deps import (
-    ApiError, Principal, ROLE_LABEL, client_ip, limiter, new_token, optional_principal, own_project, require_principal,
+    ApiError, Principal, ROLE_LABEL, client_ip, lenient_principal, serialized, limiter, new_token, optional_principal, own_project, require_principal,
     require_writer, token_hash, verify_sig,
 )
 from .serial import (
@@ -133,6 +133,7 @@ def get_project(project_id: str, p: Principal = Depends(require_principal), db: 
 
 
 @router.patch("/projects/{project_id}", response_model=S.ProjectOut, tags=["projects"], responses=ERR)
+@serialized("project_id", "project")
 def patch_project(project_id: str, body: S.ProjectPatch, p: Principal = Depends(require_writer), db: Session = Depends(get_db)):
     proj = own_project(db, p, project_id)
     if body.version != proj.version:
@@ -172,6 +173,7 @@ def _check_provider(p: Principal, provider: str, simulate: Optional[str]) -> Non
 
 
 @router.post("/projects/{project_id}/generations", response_model=S.GenerationOut, status_code=202, tags=["generation"], responses=ERR)
+@serialized("project_id", "gen")
 def create_generation(
     project_id: str,
     body: S.GenerationIn,
@@ -251,6 +253,7 @@ def list_versions(design_id: str, p: Principal = Depends(require_principal), db:
 
 
 @router.post("/designs/{design_id}/versions", response_model=S.RegenerateOut, status_code=202, tags=["designs"], responses=ERR)
+@serialized("design_id", "gen-slot")
 def regenerate(
     design_id: str,
     body: S.RegenerateIn,
@@ -278,6 +281,7 @@ def regenerate(
 
 
 @router.patch("/designs/{design_id}", response_model=S.DesignOut, tags=["designs"], responses=ERR)
+@serialized("design_id", "design")
 def patch_design(design_id: str, body: S.DesignPatch, p: Principal = Depends(require_writer), db: Session = Depends(get_db)):
     d, _ = _design(db, p, design_id)
     if body.locked is not None:
@@ -377,6 +381,7 @@ def _apply_spec(db: Session, row: ProductSpec, spec: G.Spec, origin: str) -> Non
 
 
 @router.put("/projects/{project_id}/specs/{product}", response_model=S.SpecOut, tags=["specs"], responses=ERR)
+@serialized("project_id", "spec")
 def put_spec(project_id: str, product: str, body: S.SpecIn, p: Principal = Depends(require_writer), db: Session = Depends(get_db)):
     proj = own_project(db, p, project_id)
     specs = {s.product: s for s in ensure_specs(db, proj)}
@@ -395,6 +400,7 @@ def put_spec(project_id: str, product: str, body: S.SpecIn, p: Principal = Depen
 
 
 @router.post("/projects/{project_id}/specs/import", response_model=List[S.SpecOut], tags=["specs"], responses=ERR)
+@serialized("project_id", "spec")
 def import_specs(project_id: str, body: List[dict], p: Principal = Depends(require_writer), db: Session = Depends(get_db)):
     """Import a print-spec.json style array (id/label/widthMm/heightMm/bleedMm/safeInsetMm/dpi). All-or-nothing."""
     proj = own_project(db, p, project_id)
@@ -459,6 +465,7 @@ def _snapshot(pl: Placement) -> dict:
 
 
 @router.patch("/placements/{placement_id}", response_model=S.PlacementOut, tags=["placements"], responses=ERR)
+@serialized("placement_id", "placement")
 def patch_placement(placement_id: str, body: S.PlacementPatch, p: Principal = Depends(require_writer), db: Session = Depends(get_db)):
     pl, _, spec = _placement(db, p, placement_id)
     if body.version != pl.version:
@@ -496,6 +503,7 @@ def patch_placement(placement_id: str, body: S.PlacementPatch, p: Principal = De
 
 
 @router.post("/placements/{placement_id}/undo", response_model=S.PlacementOut, tags=["placements"], responses=ERR)
+@serialized("placement_id", "placement")
 def undo_placement(placement_id: str, p: Principal = Depends(require_writer), db: Session = Depends(get_db)):
     pl, _, spec = _placement(db, p, placement_id)
     hist = list(pl.history or [])
@@ -511,6 +519,7 @@ def undo_placement(placement_id: str, p: Principal = Depends(require_writer), db
 
 
 @router.post("/placements/{placement_id}/reset", response_model=S.PlacementOut, tags=["placements"], responses=ERR)
+@serialized("placement_id", "placement")
 def reset_placement(placement_id: str, p: Principal = Depends(require_writer), db: Session = Depends(get_db)):
     pl, _, spec = _placement(db, p, placement_id)
     hist = list(pl.history or [])
@@ -636,6 +645,7 @@ async def upload_source(
 
 
 @router.patch("/sources/{source_id}", response_model=S.SourceOut, tags=["sources"], responses=ERR)
+@serialized("source_id", "source")
 def patch_source(source_id: str, body: S.SourcePatch, p: Principal = Depends(require_writer), db: Session = Depends(get_db)):
     s, _ = _source(db, p, source_id)
     if body.version != s.version:
@@ -709,6 +719,7 @@ def _pf_out(proj: Project, items: list) -> dict:
 # ------------------------------------------------------------------ exports
 
 @router.post("/projects/{project_id}/exports", response_model=S.ExportStartOut, status_code=202, tags=["exports"], responses=ERR)
+@serialized("project_id", "export")
 def create_export(
     project_id: str,
     body: S.ExportIn,
@@ -766,7 +777,7 @@ def get_file(
     download: int = 0,
     exp: Optional[int] = None,
     sig: Optional[str] = None,
-    p: Optional[Principal] = Depends(optional_principal),
+    p: Optional[Principal] = Depends(lenient_principal),
     db: Session = Depends(get_db),
 ):
     f = db.get(File, file_id)

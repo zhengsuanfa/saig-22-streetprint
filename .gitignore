@@ -20,3 +20,5 @@ backend/assets/fonts/*.ttf
 frontend/test-results/
 frontend/playwright-report/
 evidence/tmp/
+frontend/tsconfig.tsbuildinfo
+*.tsbuildinfo

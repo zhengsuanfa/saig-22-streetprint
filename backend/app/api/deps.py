@@ -115,6 +115,14 @@ def optional_principal(authorization: Optional[str] = Header(default=None), db: 
     return Principal(owner, owner.role)
 
 
+def lenient_principal(authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)) -> Optional[Principal]:
+    """For public endpoints: a stale/invalid token is treated as anonymous instead of 401."""
+    try:
+        return optional_principal(authorization, db)
+    except ApiError:
+        return None
+
+
 def require_principal(p: Optional[Principal] = Depends(optional_principal)) -> Principal:
     if p is None:
         raise ApiError(401, "UNAUTHENTICATED", "需要登录会话（Authorization: Bearer <token>）")
@@ -173,3 +181,49 @@ limiter = RateLimiter()
 
 def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
+
+
+# ------------------------------------------------------------------ per-resource serialization
+# Compare-then-write (optimistic version checks, duplicate/idempotency checks + insert) must be atomic.
+# SQLite has a single writer and the API runs in one process, so a keyed in-process lock around the whole
+# handler makes check+write atomic; DB constraints still back it up (IntegrityError → 409, see main.py).
+import functools as _functools
+import threading as _threading
+from collections import defaultdict as _defaultdict
+from contextlib import contextmanager as _contextmanager
+
+_locks = _defaultdict(_threading.Lock)
+_locks_guard = _threading.Lock()
+
+
+@_contextmanager
+def resource_lock(key: str):
+    with _locks_guard:
+        lk = _locks[key]
+    with lk:
+        yield
+
+
+def serialized(param: str, prefix: str):
+    """Decorator for sync FastAPI handlers: one request at a time per (prefix, path param)."""
+
+    def deco(fn):
+        import inspect
+        import typing
+
+        @_functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            with resource_lock(f"{prefix}:{kwargs.get(param)}"):
+                return fn(*args, **kwargs)
+
+        # FastAPI resolves string annotations against the *wrapper's* module globals; hand it resolved types instead.
+        hints = typing.get_type_hints(fn, include_extras=True)
+        sig = inspect.signature(fn)
+        wrapper.__signature__ = sig.replace(
+            parameters=[prm.replace(annotation=hints.get(prm.name, prm.annotation)) for prm in sig.parameters.values()],
+            return_annotation=hints.get("return", sig.return_annotation),
+        )
+        return wrapper
+
+    return deco
+

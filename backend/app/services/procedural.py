@@ -528,16 +528,39 @@ def generate(slot: str, inp: GenInput, size: int) -> GenOutput:
     return out
 
 
-def structural_signature(img: Image.Image, n: int = 32) -> List[int]:
-    """Luminance-gradient hash; colour changes alone barely move it, composition changes do."""
-    g = img.convert("L").resize((n + 1, n), Image.BILINEAR)
-    px = list(g.getdata())
-    bits = []
-    for y in range(n):
-        for x in range(n):
-            bits.append(1 if px[y * (n + 1) + x] > px[y * (n + 1) + x + 1] else 0)
-    return bits
+SIG_N = 32
+
+
+def _edge_bits(arr, n: int, q: float) -> List[int]:
+    import numpy as np
+
+    gx = np.abs(np.diff(arr, axis=1))[:-1, :]
+    gy = np.abs(np.diff(arr, axis=0))[:, :-1]
+    if arr.ndim == 3:
+        gx, gy = gx.max(axis=2), gy.max(axis=2)
+    m = np.asarray(Image.fromarray(np.hypot(gx, gy).astype(np.float32)).resize((n, n), Image.BOX))
+    return (m > np.quantile(m, q)).astype(int).ravel().tolist()
+
+
+def structural_signature(img: Image.Image, n: int = SIG_N, q: float = 0.7) -> List[int]:
+    """Where the strong edges are, on an n×n grid (top 30 % edge cells), computed twice: on colour channels and on
+    luminance. Recolouring (channel swap, hue rotation, tone mapping) keeps one of the two maps in place; a different
+    composition moves both. Returns 2·n² bits: colour-edge bits followed by luminance-edge bits."""
+    import numpy as np
+    from PIL import ImageFilter
+
+    small = img.convert("RGB").resize((256, 256), Image.BILINEAR).filter(ImageFilter.GaussianBlur(1.5))
+    rgb = np.asarray(small, dtype=float)
+    lum = np.asarray(small.convert("L"), dtype=float)
+    return _edge_bits(rgb, n, q) + _edge_bits(lum, n, q)
 
 
 def hamming(a: Sequence[int], b: Sequence[int]) -> float:
+    """Structural distance in [0, 1]. For structural_signature() output: the smaller of the colour-edge and
+    luminance-edge mismatch rates (so a pure recolour scores near 0 on at least one map)."""
+    if len(a) == len(b) == 2 * SIG_N * SIG_N:
+        h = SIG_N * SIG_N
+        d1 = sum(1 for x, y in zip(a[:h], b[:h]) if x != y) / h
+        d2 = sum(1 for x, y in zip(a[h:], b[h:]) if x != y) / h
+        return min(d1, d2)
     return sum(1 for x, y in zip(a, b) if x != y) / max(1, len(a))

@@ -6,6 +6,8 @@ import re
 import time
 import uuid
 
+from fastapi.encoders import jsonable_encoder
+from sqlalchemy.exc import IntegrityError
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -55,7 +57,7 @@ def _rid(request: Request) -> str:
 def _err(request: Request, status: int, code: str, message: str, details=None, headers=None) -> JSONResponse:
     rid = _rid(request)
     h = {"X-Request-ID": rid, **(headers or {})}
-    return JSONResponse(status_code=status, content={"error": {"code": code, "message": message, "details": details, "requestId": rid}}, headers=h)
+    return JSONResponse(status_code=status, content={"error": {"code": code, "message": message, "details": jsonable_encoder(details), "requestId": rid}}, headers=h)
 
 
 @app.middleware("http")
@@ -78,6 +80,13 @@ async def request_context(request: Request, call_next):
 @app.exception_handler(ApiError)
 async def api_error_handler(request: Request, exc: ApiError):
     return _err(request, exc.status, exc.code, exc.message, exc.details, exc.headers)
+
+
+@app.exception_handler(IntegrityError)
+async def integrity_handler(request: Request, exc: IntegrityError):
+    # A concurrent writer won the race on a unique constraint: report a conflict, never a 500.
+    log.warning("integrity conflict on %s: %s", request.url.path, redact(str(exc.orig))[:200])
+    return _err(request, 409, "CONFLICT", "并发提交冲突：同一资源已被另一请求修改或创建，请刷新后重试")
 
 
 @app.exception_handler(RequestValidationError)

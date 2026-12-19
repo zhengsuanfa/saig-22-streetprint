@@ -21,7 +21,7 @@ export default function ExportTab() {
   const cellRef = useRef<HTMLDivElement>(null)
   const [cellW, setCellW] = useState(200)
 
-  const loadHistory = async () => { if (project) { try { const h = await api.exports(project.id); setHistory(h); if (!last) setLast(h.find((x) => x.status === 'succeeded') || null) } catch { /* ignore */ } } }
+  const loadHistory = async () => { if (project) { try { const h = await api.exports(project.id); setHistory(h); setLast((cur) => cur || h.find((x) => x.status === 'ready') || null) } catch { /* ignore */ } } }
   useEffect(() => { refreshPreflight(); loadHistory() }, [project?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => abortRef.current?.abort(), [])
   useEffect(() => {
@@ -197,11 +197,11 @@ export default function ExportTab() {
         {history.map((h) => (
           <div key={h.id} style={{ borderBottom: '1px solid var(--line)', padding: '10px 0' }}>
             <div className="row" style={{ flexWrap: 'wrap' }}>
-              <span className={`chip ${h.status === 'succeeded' ? 'ok' : h.status === 'blocked' || h.status === 'failed' ? 'bad' : 'gray'}`}>{{ succeeded: '已完成', blocked: '被阻止', failed: '失败', queued: '排队', running: '进行中', cancelled: '已取消' }[h.status] || h.status}</span>
+              <span className={`chip ${h.status === 'ready' ? 'ok' : h.status === 'blocked' || h.status === 'failed' ? 'bad' : 'gray'}`}>{{ ready: '已完成', blocked: '被阻止', failed: '失败', queued: '排队', running: '进行中', cancelled: '已取消' }[h.status] || h.status}</span>
               <span>{new Date(h.createdAt).toLocaleString()}</span><span className="mono">{h.id}</span>
               {h.file && <button className="btn small outline" style={{ marginLeft: 'auto' }} onClick={() => dl(h)}><Download size={16} />ZIP</button>}
             </div>
-            {h.status === 'succeeded' && (
+            {h.status === 'ready' && (
               <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                 {h.items.map((it) => it.fileUrl && (
                   <button key={it.itemId} className="btn small ghost" style={{ minHeight: 32 }} onClick={() => downloadFile(it.fileUrl!, it.file.split('/').pop() || it.file).catch((e) => toast(errText(e), 'bad'))}>{it.slot}·{shortName(it.product)} PDF</button>
