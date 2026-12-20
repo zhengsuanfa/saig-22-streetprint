@@ -49,7 +49,7 @@ A print-ready pattern studio for Wuhan's old Jiang'an streets: one theme in, thr
 | 评审入口 | 地址 |
 |---|---|
 | 在线演示 | https://saig-22-streetprint.netlify.app （静态只读快照，不调用模型，见「线上演示版」） |
-| 代码仓库 | https://github.com/zhengsuanfa/saig-22-streetprint/tree/feat/saig-22 |
+| 代码仓库 | https://github.com/zhengsuanfa/saig-22-streetprint （默认分支 main；飞书表单里的 feat/saig-22 分支链接内容相同） |
 | 演示视频 | 见下方「赛题对应」 |
 | 评委页面 | 线上 https://saig-22-streetprint.netlify.app/judge （只读）；本地 `http://127.0.0.1:5122/judge`；评委手册 [JUDGE.md](JUDGE.md) |
 
@@ -116,7 +116,7 @@ A print-ready pattern studio for Wuhan's old Jiang'an streets: one theme in, thr
 ### ⅱ. 安装与启动
 
 ```bash
-git clone https://github.com/zhengsuanfa/saig-22-streetprint && cd saig-22-streetprint && git checkout feat/saig-22
+git clone https://github.com/zhengsuanfa/saig-22-streetprint && cd saig-22-streetprint
 scripts/sp init     # 建 .venv 装锁定依赖、下载并校验字体、npm ci、迁移开发库并载入样本、从 .env.example 生成 .env
 scripts/sp start    # 开发环境：API 8122 + worker + 前端 5122（日志在 var/dev/logs）
 scripts/sp status   # 查看 dev / test 两套环境的 /ready
